@@ -41,8 +41,8 @@ describe('ApiSettingsModal accessibility', () => {
     );
     expect(html).toContain('id="settings-modal-title"');
     expect(html).toContain('id="settings-modal-description"');
-    expect(html).toContain('Connect your AI provider');
-    expect(html).toContain('Your API key is saved in this browser.');
+    expect(html).toContain('Connect an AI model');
+    expect(html).toContain('Add one or more API credentials.');
   });
 
   it('has an accessible close button with sr-only text', () => {
@@ -58,7 +58,7 @@ describe('ApiSettingsModal accessibility', () => {
     expect(html).toContain('sr-only');
   });
 
-  it('provider buttons have role="radio" and aria-checked attributes', () => {
+  it('credential list and add action are available', () => {
     const html = renderToStaticMarkup(
       <ApiSettingsModal
         isOpen={true}
@@ -67,9 +67,8 @@ describe('ApiSettingsModal accessibility', () => {
         onSave={mockOnSave}
       />
     );
-    expect(html).toContain('role="radiogroup"');
-    expect(html).toContain('role="radio"');
-    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain('aria-label="Saved AI credentials"');
+    expect(html).toContain('Add API credential');
   });
 
   it('form inputs have proper labels and descriptions', () => {
@@ -96,8 +95,8 @@ describe('ApiSettingsModal accessibility', () => {
         onSave={mockOnSave}
       />
     );
-    expect(html).toContain('for="model-select"');
-    expect(html).toContain('aria-label="Select model from preset list"');
+    expect(html).toContain('for="model-input"');
+    expect(html).toContain('placeholder="Enter any model identifier"');
   });
 
   it('test button has appropriate aria-labels', () => {
@@ -112,7 +111,7 @@ describe('ApiSettingsModal accessibility', () => {
     expect(html).toContain('aria-label="Test API key connection"');
   });
 
-  it('toggle buttons have descriptive aria-labels', () => {
+  it('model input accepts a custom identifier', () => {
     const html = renderToStaticMarkup(
       <ApiSettingsModal
         isOpen={true}
@@ -121,7 +120,7 @@ describe('ApiSettingsModal accessibility', () => {
         onSave={mockOnSave}
       />
     );
-    expect(html).toContain('aria-label="Switch to custom model input"');
+    expect(html).toContain('aria-label="Model"');
   });
 
   it('status area has role="status" and aria-live="polite"', () => {
