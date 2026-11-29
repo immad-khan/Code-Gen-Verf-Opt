@@ -189,6 +189,14 @@ export interface ApiSettings {
   apiKey: string;
   model: string;
   customEndpoint?: string;
+  /** Additional saved API key/model pairs managed by the settings dialog. */
+  credentials?: ApiCredential[];
+}
+
+export interface ApiCredential {
+  id: string;
+  apiKey: string;
+  model: string;
 }
 
 // ─────────────────────────────────────────────────────────────
