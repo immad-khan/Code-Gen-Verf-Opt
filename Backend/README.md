@@ -38,7 +38,7 @@ Request body:
   "apiSettings": {
     "provider": "groq",
     "apiKey": "your-api-key",
-    "model": "llama-3.3-70b-versatile"
+    "model": "your-model-id"
   }
 }
 ```
