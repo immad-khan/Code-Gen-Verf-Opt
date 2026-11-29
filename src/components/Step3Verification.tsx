@@ -55,7 +55,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
     secondaryApiSettings?.provider || (apiSettings?.provider === 'groq' ? 'openrouter' : 'groq')
   );
   const [secModel, setSecModel] = useState<string>(
-    secondaryApiSettings?.model || 'llama-3.3-70b-versatile'
+    secondaryApiSettings?.model || ''
   );
   const [secApiKey, setSecApiKey] = useState<string>(
     secondaryApiSettings?.apiKey || ''
@@ -821,7 +821,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                       type="text"
                       value={secModel}
                       onChange={(e) => setSecModel(e.target.value)}
-                      placeholder="e.g. gpt-4o-mini, llama-3.3-70b-versatile"
+                      placeholder="Enter any model identifier"
                       className="w-full text-xs bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] rounded px-2 py-1 text-[color:var(--color-ink)]"
                     />
                   </div>
