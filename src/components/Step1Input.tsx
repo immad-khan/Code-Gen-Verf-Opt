@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PromptPreset, PRESET_PROMPTS } from '../prompt-presets';
-import { ArrowRight, ShieldCheck, Gauge, AlertCircle, ChevronDown, ChevronUp, Database, PenLine } from 'lucide-react';
+import { ArrowRight, AlertCircle, ChevronDown, ChevronUp, Database, PenLine } from 'lucide-react';
 import { ApiSettings, InterfaceDefinition, LockedTestSuite } from '../types';
 import { extractInterface } from '../services/aiService';
 import { BenchmarkPicker } from './BenchmarkPicker';
@@ -80,16 +80,6 @@ export const Step1Input: React.FC<Step1InputProps> = ({
           <p className="mt-3 text-[14px] text-[color:var(--color-ink-muted)] max-w-xl mx-auto leading-relaxed">
             Specify requirements once. VeriFlow extracts the contract, isolates tests with SHA-256 integrity, and synthesizes verifiable solutions in Docker.
           </p>
-
-          {/* Active Model & Trust strip */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[color:var(--color-ink-faint)]">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[color:var(--color-brand-soft)]" /> Docker Sandbox (veriflow-sandbox:3.11)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Gauge className="w-3.5 h-3.5 text-[color:var(--color-brand-soft)]" /> Fenced Code Blocks (solution.py)
-            </span>
-          </div>
         </div>
       </section>
 
