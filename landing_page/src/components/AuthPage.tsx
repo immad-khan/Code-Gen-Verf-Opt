@@ -315,13 +315,13 @@ export function AuthPage({ session, justVerified, onAuthed, onSignOut }: Props) 
   const destination = () => (channel === "sms" ? toE164(form.country, form.phone) : form.email.trim().toLowerCase());
 
   const dispatchCode = async (isResend: boolean) => {
-    const { code } = await sendOtp(channel, destination());
+    await sendOtp(channel, destination());
     const id = ++toastId.current;
     activeSend.current = id;
     setAutofill(null);
     // let the screen transition settle, then "deliver" the message
     later(() => {
-      if (activeSend.current === id) setToast({ id, code, channel });
+      if (activeSend.current === id) setToast({ id, channel });
     }, isResend ? 120 : 380);
   };
 
@@ -494,8 +494,6 @@ export function AuthPage({ session, justVerified, onAuthed, onSignOut }: Props) 
         <DeliveryToast
           key={toast.id}
           channel={toast.channel}
-          code={toast.code}
-          onAutofill={() => setAutofill({ code: toast.code, nonce: Date.now() })}
           onClose={() => setToast(null)}
         />
       )}
