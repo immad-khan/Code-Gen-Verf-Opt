@@ -26,7 +26,16 @@ export const PROVIDERS: Array<{ id: ApiSettings['provider']; name: string; model
 const newCredential = (apiKey = '', model = ''): ApiCredential => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, apiKey, model });
 const credentialsFromSettings = (settings: ApiSettings): ApiCredential[] => {
   const saved = settings.credentials?.filter(c => c && typeof c.apiKey === 'string' && typeof c.model === 'string') ?? [];
-  return saved.length ? saved.map(c => ({ ...c })) : [newCredential(settings.apiKey, settings.model)];
+  if (!saved.length) return [newCredential(settings.apiKey, settings.model)];
+  const copies = saved.map(c => ({ ...c }));
+  const selectedIndex = copies.findIndex(c => c.apiKey === settings.apiKey && c.model === settings.model);
+  if (selectedIndex > 0) {
+    const [selected] = copies.splice(selectedIndex, 1);
+    copies.unshift(selected);
+  } else if (selectedIndex < 0 && (settings.apiKey || settings.model)) {
+    copies.unshift(newCredential(settings.apiKey, settings.model));
+  }
+  return copies;
 };
 
 export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({ isOpen, onClose, settings, onSave }) => {
@@ -83,7 +92,10 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({ isOpen, onCl
   const handleSave = () => {
     const cleaned = credentials.map(c => ({ ...c, apiKey: c.apiKey.trim(), model: c.model.trim() })).filter(c => c.apiKey || c.model);
     const selected = cleaned.find(c => c.id === activeId) ?? cleaned[0] ?? newCredential();
-    onSave({ ...settings, apiKey: selected.apiKey, model: selected.model, credentials: cleaned }); onClose();
+    // Keep the selected credential first so reopening the dialog restores the
+    // exact key/model pair that was saved as active.
+    const ordered = [selected, ...cleaned.filter(c => c.id !== selected.id)];
+    onSave({ ...settings, apiKey: selected.apiKey, model: selected.model, credentials: ordered }); onClose();
   };
   const handleClear = () => { onSave({ ...settings, apiKey: '', model: '', credentials: [] }); const c = newCredential(); setCredentials([c]); setActiveId(c.id); setTestResult(null); };
   const handleTest = async () => {
