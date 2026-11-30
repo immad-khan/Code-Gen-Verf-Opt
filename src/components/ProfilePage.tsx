@@ -68,7 +68,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       return;
     }
 
-    const fullPhone = `${selectedCountry.dial} ${digitsOnly}`;
+    const cleanedDigits = digitsOnly.replace(/^0+/, '');
+    const fullPhone = `${selectedCountry.dial}${cleanedDigits}`;
     const result = updateUserPhone(fullPhone);
     if (result.ok && result.user) {
       onUserUpdated(result.user);
@@ -96,11 +97,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     setIsSendingOtp(true);
     try {
       const channel = resetMethod === 'email' ? 'email' : 'sms';
-      const res = await sendOtp(channel, target);
+      const cleanTarget = channel === 'sms' ? target.replace(/[^\d+]/g, '') : target.trim().toLowerCase();
+      await sendOtp(channel, cleanTarget);
       setOtpSent(true);
       setResetStatus({
         type: 'success',
-        text: `A 6-digit one-time verification code was dispatched to ${target}. (Code: ${res.code})`,
+        text: channel === 'sms'
+          ? `A 6-digit one-time verification code has been texted to your mobile phone (${cleanTarget}). Please check your messages.`
+          : `A 6-digit one-time verification code was dispatched to ${cleanTarget}. Please check your email inbox.`,
       });
     } catch {
       setResetStatus({ type: 'error', text: 'Failed to send verification code. Please check connectivity.' });
