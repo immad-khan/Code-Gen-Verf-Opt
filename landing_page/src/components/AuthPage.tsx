@@ -47,7 +47,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-type Toast = { id: number; code: string; channel: OtpChannel };
+type Toast = { id: number; channel: OtpChannel };
 type Social = { provider: Provider; profile: ProviderProfile };
 
 const SIGNUP_STEPS = ["Details", "Method", "Verify"];
