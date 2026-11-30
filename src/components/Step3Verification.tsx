@@ -194,9 +194,9 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             line: iss.line,
             message: iss.message,
             whyIsThisAnIssue: getWhyItIsAnIssue(iss.message, t.name),
-            snippet: iss.codeSnippet && iss.codeSnippet.length > 300
-              ? iss.codeSnippet.slice(0, 300) + ' … (truncated)'
-              : iss.codeSnippet,
+            snippet: iss.codeSnippet
+              ? iss.codeSnippet.split('\n').find((l: string) => l.trim().startsWith('→') || l.includes('def ') || l.includes('class ') || l.trim().length > 0)?.replace(/^\s*→?\s*\d+:\s*/, '').trim().slice(0, 120) ?? undefined
+              : undefined,
           });
         });
       });
@@ -980,9 +980,9 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
 
                 {/* Snippet */}
                 {issue.snippet && (
-                  <div className="p-2.5 rounded-lg bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] font-mono text-xs max-h-32 overflow-auto">
-                    <div className="text-[10px] text-[color:var(--color-ink-muted)] mb-1 uppercase font-semibold">Offending Line</div>
-                    <code className="text-[11px] text-rose-300 break-all">{issue.snippet}</code>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-[10px] text-[color:var(--color-ink-muted)] uppercase font-semibold tracking-wide">Offending:</span>
+                    <code className="text-[11px] text-rose-300 font-mono bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] rounded px-2 py-0.5 truncate max-w-xs">{issue.snippet}</code>
                   </div>
                 )}
               </div>
