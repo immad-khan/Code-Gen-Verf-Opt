@@ -24,7 +24,6 @@ def export_candidates():
 
     query = """
     SELECT 
-        pr.problem_run_id,
         r.run_id,
         r.model,
         r.created_at,
@@ -48,7 +47,7 @@ def export_candidates():
     candidates = []
     for row in rows:
         (
-            prob_run_id, run_id, model, created_at,
+            run_id, model, created_at,
             benchmark, problem_id, sub_tier,
             passed, passed_round,
             init_bug_p, init_bug_s, duration_ms

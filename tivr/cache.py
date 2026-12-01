@@ -36,7 +36,6 @@ from tivr.config import RunConfig
 from tivr.rundir import RunDir, iso_utc, utc_now
 
 CACHE_SCHEMA = "tivr.generation_cache.v1"
-CACHE_EXIT_CODE = 5
 
 # (reported field name, path inside the cache document)
 COMPARED_FIELDS: tuple[tuple[str, tuple[str, ...]], ...] = (

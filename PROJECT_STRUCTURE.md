@@ -235,7 +235,6 @@ A React 19 single-page application built with TypeScript, Vite, and Tailwind CSS
 - **`Step2CodeOutput.tsx`**: Step 4 component displaying synthesized code in fenced blocks with syntax highlighting and file tree navigation.
 - **`Step3Verification.tsx`**: Step 5 component showing multi-check verification results (AST, Pytest, Mypy, Radon, Semgrep) against locked tests, bug taxonomy distribution, and overall verdicts.
 - **`Step4Optimization.tsx`**: Step 6 component providing the repair workbench (Dou et al. baseline vs Improved mode vs Compare side-by-side) with diff viewers, prompt inspectors, and token metrics.
-- **`Step8FinalResults.tsx`**: Comparative evolution summary showing bug reduction across rounds, final code diffs, and verification metrics.
 - **`PipelineNav.tsx`**: Sticky top navigation bar showing the 6 primary stages with active states, completion checks, and locked indicators.
 - **`Header.tsx`**: Global header showing branding, user session, and persistent active provider and model badges.
 - **`ApiSettingsModal.tsx`**: Modal for configuring API keys and models for all 6 providers with real connection test buttons.
@@ -245,7 +244,6 @@ A React 19 single-page application built with TypeScript, Vite, and Tailwind CSS
 - **`ProcessingOverlay.tsx`**: Full-screen modal overlay displaying live progress indicators and agent execution logs during background operations.
 - **`VisualFileTree.tsx`**: Interactive visual file tree for navigating multi-file generated projects.
 - **`PrintReport.tsx`**: Print-optimized stylesheet and layout for exporting PDF audit reports.
-- **`PythonApiHarness.tsx`**: Debugging utility for testing raw backend endpoints directly from the browser.
 
 ### 6.3. Shared UI & Specialized Panels
 - **`src/components/common/`**: Reusable atomic UI components (`Badge.tsx`, `DataTable.tsx`, `RetryButton.tsx`, `AsyncState.tsx`, `NotAvailable.tsx`).

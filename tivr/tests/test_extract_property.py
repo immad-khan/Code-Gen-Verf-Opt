@@ -84,21 +84,16 @@ def test_extraction_is_lossless_no_code_block(response: str) -> None:
     st.text(min_size=0, max_size=200),
     st.sampled_from(sorted(PYTHON_TAGS)),
     st.text(min_size=0, max_size=100),
-    st.text(min_size=0, max_size=100),
     st.text(min_size=0, max_size=100)
 )
-def test_extraction_with_code_block_critique_contains_no_code(body: str, tag: str, 
-                                                               prefix: str, suffix: str,
-                                                               extra_prefix: str) -> None:
+def test_extraction_with_code_block_critique_contains_no_code(body: str, tag: str,
+                                                               prefix: str, suffix: str) -> None:
     """Property: the extracted code is NOT in ext.critique (unless body is empty)."""
     # Ensure body doesn't contain lines that look like closing fences
     assume(not any(re.fullmatch(r'\s*`{3,}\s*', line) for line in body.splitlines()))
     
     # Skip if body is empty (edge case)
     assume(body.strip() != "")
-    # Skip if body appears in prefix or suffix (code would appear in critique)
-    assume(body not in prefix)
-    assume(body not in suffix)
     # Skip if body appears in prefix or suffix (code would appear in critique)
     assume(body not in prefix)
     assume(body not in suffix)

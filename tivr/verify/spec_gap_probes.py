@@ -17,7 +17,7 @@ from typing import Any
 
 _RAISES = re.compile(
     r"raises\s+(ValueError|TypeError|KeyError)\s+(?:if|when)\s+(\w+)\s+"
-    r"(?:is\s+)?(negative|less than zero|non-positive|<=\s*0)", re.I)
+    r"(?:is\s+)?(?:negative|less than zero|non-positive|<=\s*0)", re.I)
 _NONE_EMPTY = re.compile(r"returns?\s+None\s+(?:if|when)\s+(\w+)\s+is\s+empty", re.I)
 _RUNNER = r'''import builtins, importlib.util, sys
 path, fn_name, args_json, mode, expected = sys.argv[1:]
@@ -63,8 +63,8 @@ def extract_spec_probes(code: str) -> list[dict[str, Any]]:
         kw_defaults = dict(zip((a.arg for a in node.args.kwonlyargs), node.args.kw_defaults))
         initial: dict[str, Any] = {}
         supported = True
-        for arg, default, is_kw in [*((a, d, False) for a, d in zip(positional, defaults)),
-                                    *((a, kw_defaults.get(a.arg), True) for a in node.args.kwonlyargs)]:
+        for arg, default in [*((a, d) for a, d in zip(positional, defaults)),
+                             *((a, kw_defaults.get(a.arg)) for a in node.args.kwonlyargs)]:
             exists, value = _default(default)
             if exists:
                 initial[arg.arg] = value
@@ -84,7 +84,7 @@ def extract_spec_probes(code: str) -> list[dict[str, Any]]:
         if not supported:
             continue
         for match in _RAISES.finditer(doc):
-            exc, arg, condition = match.groups()
+            exc, arg = match.groups()
             if arg not in initial:
                 continue
             args = dict(initial)
