@@ -213,7 +213,7 @@ export const BenchmarkPicker: React.FC<BenchmarkPickerProps> = ({ onSelectProble
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="chip text-[11px] px-2.5 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 font-mono">
-                    <Lock className="w-3 h-3" /> {problemDetail.testCount} Tests Locked
+                    <Lock className="w-3 h-3" /> {problemDetail.testCount} Input {problemDetail.testCount === 1 ? 'Case' : 'Cases'} Locked
                   </span>
                 </div>
               </div>
@@ -244,13 +244,13 @@ export const BenchmarkPicker: React.FC<BenchmarkPickerProps> = ({ onSelectProble
                 </pre>
               </div>
 
-              {/* Tests Preview (First 5) */}
+              {/* Locked suite summary; oracle inputs/expected outputs remain server-side. */}
               <div>
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] uppercase font-bold text-[color:var(--color-ink-faint)] tracking-wider">
-                    Tests Preview (First 5 of {problemDetail.testCount})
+                    Locked Oracle Suite · {problemDetail.testCount} input cases
                   </span>
-                  <span className="text-[10px] text-amber-400 font-semibold">Read-only from dataset</span>
+                  <span className="text-[10px] text-amber-400 font-semibold">Expected outputs withheld</span>
                 </div>
                 <pre className="mt-1 p-3 bg-slate-950 text-emerald-300 rounded-lg text-xs font-mono max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed border border-slate-800">
                   {problemDetail.previewTests}

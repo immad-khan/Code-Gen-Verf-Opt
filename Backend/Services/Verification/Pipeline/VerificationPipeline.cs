@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Backend.Models;
+using Backend.Services.Repair;
 using Backend.Services.Verification.Context;
 using Backend.Services.Verification.Handlers;
 using Backend.Services.Verification.Scripts;
@@ -36,6 +37,9 @@ public class VerificationPipeline : IVerificationPipeline
             foreach (var file in files)
             {
                 if (string.IsNullOrWhiteSpace(file.Content)) continue;
+                // Never let submitted pytest hooks alter or skip locked test execution.
+                if (string.Equals(Path.GetFileName(RepairFiles.PathOf(file)), "conftest.py", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 var safePath = (string.IsNullOrWhiteSpace(file.Path) ? file.Name : file.Path).Replace('/', Path.DirectorySeparatorChar);
                 var filePath = Path.GetFullPath(Path.Combine(tempDir, safePath));
                 if (!filePath.StartsWith(tempDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))

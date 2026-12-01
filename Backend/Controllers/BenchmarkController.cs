@@ -27,7 +27,7 @@ public class BenchmarkController : ControllerBase
     /// <summary>
     /// Loads a benchmark problem's prompt, interface, and read-only tests.
     /// Tests are automatically locked in the server store and hashed.
-    /// Returns the first 5 tests only for preview.
+    /// Returns only suite metadata and a case count; expected test data remains server-side.
     /// </summary>
     [HttpGet("problem")]
     public IActionResult GetProblem([FromQuery] string benchmark, [FromQuery] string id)

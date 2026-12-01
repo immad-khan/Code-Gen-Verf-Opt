@@ -244,6 +244,19 @@ def extract_allowed_exceptions(prompt: str, docstring: str) -> List[str]:
     return allowed
 
 
+def _is_expected_input_rejection(exc: Exception) -> bool:
+    """Recognize clearly intentional ValueError validation, not arbitrary runtime errors."""
+    if not isinstance(exc, ValueError):
+        return False
+    message = str(exc).lower()
+    validation_phrases = (
+        "cannot be negative", "must be non-negative", "must be nonnegative",
+        "must be positive", "must be greater than", "out of range",
+        "invalid input", "invalid value", "must be between",
+    )
+    return any(phrase in message for phrase in validation_phrases)
+
+
 def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Optional[str] = None) -> Dict[str, Any]:
     """Runs Hypothesis fuzz check on func_obj according to signature type hints."""
     if not HAS_HYPOTHESIS:
@@ -278,6 +291,7 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
 
     inputs_tried = 0
     unexpected_exceptions: List[str] = []
+    expected_rejections: List[str] = []
     wrong_returns: List[str] = []
     timeouts: List[str] = []
     warnings: List[str] = []
@@ -304,7 +318,9 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
 
         except Exception as e:
             exc_name = type(e).__name__
-            if exc_name not in allowed_exceptions and not any(a.lower() == exc_name.lower() for a in allowed_exceptions):
+            if _is_expected_input_rejection(e):
+                expected_rejections.append(f"Rejected invalid input {kwargs}: {exc_name}: {e}")
+            elif exc_name not in allowed_exceptions and not any(a.lower() == exc_name.lower() for a in allowed_exceptions):
                 unexpected_exceptions.append(f"Unexpected {exc_name} on input {kwargs}: {e}")
 
     try:
@@ -319,6 +335,8 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
     has_wrong_return = len(wrong_returns) > 0
     has_timeout = len(timeouts) > 0
 
+    for err in expected_rejections[:3]:
+        warnings.append(f"[fuzz check] Expected input rejection: {err}")
     for err in unexpected_exceptions[:3]:
         warnings.append(f"[fuzz check] {err}")
     for err in wrong_returns[:3]:
@@ -329,8 +347,11 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
     details = []
     if inputs_tried > 0:
         details.append(f"Tried {inputs_tried} inputs via Hypothesis")
+    if expected_rejections:
+        details.append(f"{len(expected_rejections)} invalid input(s) explicitly rejected")
     if not (has_unexpected_exc or has_wrong_return or has_timeout):
-        details.append("0 anomalies detected")
+        if not expected_rejections:
+            details.append("0 anomalies detected")
     else:
         if has_unexpected_exc: details.append(f"{len(unexpected_exceptions)} unexpected exception(s)")
         if has_wrong_return: details.append(f"{len(wrong_returns)} wrong return type(s)")
@@ -340,6 +361,7 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
         "executed": True,
         "inputsTried": inputs_tried,
         "hasUnexpectedException": has_unexpected_exc,
+        "expectedRejections": len(expected_rejections),
         "hasWrongReturnType": has_wrong_return,
         "hasTimeout": has_timeout,
         "failureDetails": "; ".join(details),

@@ -121,7 +121,7 @@ export const StepTestsReview: React.FC<StepTestsReviewProps> = ({
     }
 
     try {
-      const res = await lockTests(testCode, count);
+      const res = await lockTests(testCode, count, interfaceDef);
       onLockTests({
         testCode,
         hash: res.hash,
@@ -185,7 +185,7 @@ export const StepTestsReview: React.FC<StepTestsReviewProps> = ({
             <span className="truncate text-emerald-400">{currentHash}</span>
           </div>
           <span className="shrink-0 chip px-2.5 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px]">
-            {currentTestCount} tests verified
+            {currentTestCount} {isBenchmarkProblem ? `benchmark input ${currentTestCount === 1 ? 'case' : 'cases'}` : `pytest ${currentTestCount === 1 ? 'item' : 'items'}`} locked
           </span>
         </div>
       )}

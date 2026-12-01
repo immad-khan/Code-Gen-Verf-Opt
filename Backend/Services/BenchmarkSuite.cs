@@ -11,11 +11,13 @@ public static class BenchmarkSuite
     public static string Load(string dataDirectory, string rawRecord)
     {
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawRecord))).ToLowerInvariant();
-        var path = Path.Combine(dataDirectory, "suites-v1", digest + ".py");
+        var path = Path.Combine(dataDirectory, "suites-v2", digest + ".py");
         if (!File.Exists(path))
             throw new FileNotFoundException("Benchmark suite unavailable. Run python scripts/prepare_benchmark_suites.py before using benchmarks.", path);
         return File.ReadAllText(path);
     }
+
+    public static int CountArray(JsonNode? node) => node is JsonArray array ? array.Count : 0;
 
     // Non-finite JSON numbers occur in EvalPlus inputs. These inputs are handled by
     // the offline oracle builder; replace only unquoted tokens when reading metadata.

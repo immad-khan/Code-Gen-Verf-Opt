@@ -94,14 +94,18 @@ public class AiController : ControllerBase
     /// Verify/repair requests send hash only; server re-checks hash before every run.
     /// </summary>
     [HttpPost("tests/lock")]
-    public IActionResult LockTests([FromBody] LockTestsRequest request)
+    public async Task<IActionResult> LockTests([FromBody] LockTestsRequest request)
     {
         if (_testService == null)
             return StatusCode(500, new { error = "Test generation service is not available." });
 
         try
         {
-            var result = _testService.LockTests(request.TestCode, request.TestCount);
+            // Re-run validation server-side; never trust a caller-supplied count or prior UI validation.
+            var validation = await _testService.ValidateTestsAsync(request.TestCode, request.Interface);
+            if (!validation.Valid)
+                return BadRequest(new { error = validation.Error ?? "Test suite failed validation.", warnings = validation.Warnings });
+            var result = _testService.LockTests(request.TestCode, validation.TestCount);
             return Ok(result);
         }
         catch (ArgumentException ex)

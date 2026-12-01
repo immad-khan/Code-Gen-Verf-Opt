@@ -35,8 +35,8 @@ def test_mock_run_and_paired_ablation(tmp_path):
 def exercise(tmp_path, suite, code):
     (tmp_path/'test_solution.py').write_text(suite)
     (tmp_path/'solution.py').write_text(code)
-    # Execute the single generated test rather than importing the repository's tests.
-    return subprocess.run([sys.executable, '-B', '-c', "import test_solution as t; next(v for k,v in vars(t).items() if k.startswith('test_'))()"], cwd=tmp_path).returncode
+    # Run generated suites through pytest so parametrized cases are expanded.
+    return subprocess.run([sys.executable, '-B', '-m', 'pytest', '-q', 'test_solution.py'], cwd=tmp_path).returncode
 
 
 def test_apps_function_and_stdio(tmp_path):

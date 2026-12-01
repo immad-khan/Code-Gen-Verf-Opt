@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Backend.Models;
@@ -177,8 +176,9 @@ public class BenchmarkDatasetService : IBenchmarkDatasetService
             var prompt = node["prompt"]?.GetValue<string>() ?? "";
             var entryPoint = node["entry_point"]?.GetValue<string>() ?? "";
             var testCode = BenchmarkSuite.Load(_dataDir, line);
+            var testCaseCount = BenchmarkSuite.CountArray(node["base_input"]) + BenchmarkSuite.CountArray(node["plus_input"]);
             var iface = ExtractInterfaceFromPrompt(prompt, entryPoint);
-            return CreateDetail("humaneval_plus", taskId, prompt, iface, testCode);
+            return CreateDetail("humaneval_plus", taskId, prompt, iface, testCode, testCaseCount);
         }
 
         return null;
@@ -200,6 +200,7 @@ public class BenchmarkDatasetService : IBenchmarkDatasetService
             var prompt = node["prompt"]?.GetValue<string>() ?? "";
             var entryPoint = node["entry_point"]?.GetValue<string>() ?? "";
             var testCode = BenchmarkSuite.Load(_dataDir, line);
+            var testCaseCount = BenchmarkSuite.CountArray(node["base_input"]) + BenchmarkSuite.CountArray(node["plus_input"]);
             var iface = new InterfaceDefinition
             {
                 Name = entryPoint,
@@ -207,7 +208,7 @@ public class BenchmarkDatasetService : IBenchmarkDatasetService
                 Docstring = prompt.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? ""
             };
 
-            return CreateDetail("mbpp_plus", taskId, prompt, iface, testCode);
+            return CreateDetail("mbpp_plus", taskId, prompt, iface, testCode, testCaseCount);
         }
 
         return null;
@@ -228,10 +229,11 @@ public class BenchmarkDatasetService : IBenchmarkDatasetService
 
             var prompt = node["prompt"]?.GetValue<string>() ?? "";
             var testCode = BenchmarkSuite.Load(_dataDir, line);
+            var testCaseCount = BenchmarkSuite.CountArray(node["inputs"]);
             var entryPoint = BenchmarkSuite.AppsEntryPoint(node);
             var iface = entryPoint == null ? new InterfaceDefinition { IsStdinStdout = true }
                 : ExtractInterfaceFromPrompt(prompt, entryPoint);
-            return CreateDetail("apps_plus", id, prompt, iface, testCode);
+            return CreateDetail("apps_plus", id, prompt, iface, testCode, testCaseCount);
         }
 
         return null;
@@ -242,20 +244,22 @@ public class BenchmarkDatasetService : IBenchmarkDatasetService
         string problemId,
         string prompt,
         InterfaceDefinition iface,
-        string testCode)
+        string testCode,
+        int testCaseCount)
     {
         var normalized = TestHashUtility.Normalize(testCode);
         var hash = TestHashUtility.ComputeHash(normalized);
+        var functionCount = Regex.Matches(normalized, @"def\s+test_[a-zA-Z0-9_]+\s*\(").Count;
+        if (functionCount == 0 || testCaseCount <= 0)
+            throw new InvalidDataException("Prepared benchmark suite contains no executable test cases.");
 
-        // Count tests
-        var testCount = Regex.Matches(normalized, @"def\s+test_[a-zA-Z0-9_]+\s*\(").Count;
-        if (testCount == 0) throw new InvalidDataException("Prepared benchmark suite contains no pytest functions.");
-
-        // Automatically store in locked test store
-        _lockedTestStore.Store(hash, normalized, testCount);
-
-        // Preview: first 5 tests only
-        var previewTests = ExtractFirstNTests(normalized, 5);
+        // Only expose counts and a hash to the browser. The locked oracle remains server-side.
+        _lockedTestStore.Store(hash, normalized, testCaseCount);
+        var preview = $"""
+            # Locked {benchmark} oracle suite
+            # {testCaseCount} fixed input case(s); expected outputs are kept server-side.
+            # Each case is run as a separate pytest item.
+            """;
 
         return new BenchmarkProblemDetail
         {
@@ -263,34 +267,10 @@ public class BenchmarkDatasetService : IBenchmarkDatasetService
             ProblemId = problemId,
             Prompt = prompt,
             Interface = iface,
-            TestCount = testCount,
-            PreviewTests = previewTests,
+            TestCount = testCaseCount,
+            PreviewTests = preview,
             LockedTestHash = hash
         };
-    }
-
-    private static string ExtractFirstNTests(string fullTests, int maxTests)
-    {
-        var lines = fullTests.Split(new[] { '\r', '\n' }, StringSplitOptions.None);
-        var sb = new StringBuilder();
-        int testsFound = 0;
-
-        foreach (var line in lines)
-        {
-            if (line.TrimStart().StartsWith("def test_"))
-            {
-                testsFound++;
-                if (testsFound > maxTests) break;
-            }
-            sb.AppendLine(line.Length <= 500 ? line : line[..500] + " # ... preview truncated");
-        }
-
-        if (testsFound > maxTests)
-        {
-            sb.AppendLine($"# ... [Remaining tests omitted from preview. {testsFound - 1}+ tests verified in sandbox]");
-        }
-
-        return sb.ToString().TrimEnd();
     }
 
     private static InterfaceDefinition ExtractInterfaceFromPrompt(string prompt, string entryPoint)
