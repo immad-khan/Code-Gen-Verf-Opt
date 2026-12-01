@@ -120,6 +120,79 @@ def test_stdio():
 '''
 
 
+def _json_safe_example(value):
+    """Preserve common non-JSON benchmark input types in task-record metadata."""
+    if isinstance(value, complex):
+        return {"__tivr_complex__": [value.real, value.imag]}
+    if isinstance(value, bytes):
+        return {"__tivr_bytes__": value.hex()}
+    if isinstance(value, tuple):
+        return {"__tivr_tuple__": [_json_safe_example(item) for item in value]}
+    if isinstance(value, set):
+        return {"__tivr_set__": [_json_safe_example(item) for item in sorted(value, key=repr)]}
+    if isinstance(value, frozenset):
+        return {"__tivr_frozenset__": [_json_safe_example(item) for item in sorted(value, key=repr)]}
+    if isinstance(value, list):
+        return [_json_safe_example(item) for item in value]
+    if isinstance(value, dict):
+        if not all(isinstance(key, str) for key in value):
+            return {"__tivr_dict__": [[_json_safe_example(k), _json_safe_example(v)]
+                                       for k, v in value.items()]}
+        return {key: _json_safe_example(item) for key, item in value.items()}
+    return value
+
+
+def build_verification_metadata(row, dataset):
+    """Attach a hidden trusted-reference differential oracle to function tasks.
+
+    The source is never interpolated into the model prompt; it is consumed only
+    by the verifier's isolated generated test module. APPS stdin/stdout programs
+    do not get random differential inputs because their valid input grammar is
+    problem-specific and cannot safely be inferred from the type of a string.
+    """
+    if dataset == 'humaneval_plus':
+        function = row.get('entry_point')
+        reference_source = row.get('prompt', '') + row.get('canonical_solution', '')
+        examples = row.get('base_input', []) + (row.get('plus_input', []) or [])
+    elif dataset == 'mbpp_plus':
+        function = row.get('entry_point')
+        reference_source = row.get('canonical_solution', '')
+        extra = row.get('plus_input', []) or []
+        if isinstance(extra, dict):
+            extra = []
+        examples = row.get('base_input', []) + extra
+        try:
+            from evalplus.data.mbpp import mbpp_deserialize_inputs
+            examples = mbpp_deserialize_inputs(row.get('task_id', ''), examples)
+        except (ImportError, KeyError, TypeError, ValueError):
+            pass
+    elif dataset.startswith('apps'):
+        inputs = row.get('inputs') or []
+        if not inputs or not isinstance(inputs[0], list):
+            return None  # stdin/stdout problem; no sound generic generator
+        match = re.search(r'\bdef (\w+)\s*\(', row.get('starter_code', ''))
+        if not match:
+            return None
+        function = match.group(1)
+        reference_source = row.get('canonical_solution', '')
+        examples = [[literal(arg) for arg in case] for case in inputs]
+    else:
+        return None
+    if not isinstance(function, str) or not isinstance(reference_source, str) or not examples:
+        return None
+    # The full oracle suite is already present as locked tests; retain only a
+    # small representative sample for typed strategy inference and forced examples.
+    examples = examples[:16]
+    return {
+        'differential': {
+            'function': function,
+            'reference_source': reference_source,
+            'argument_examples': _json_safe_example(examples),
+            'atol': row.get('atol', 0),
+        }
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data', type=Path, default=Path('data'))
@@ -150,6 +223,9 @@ def main(argv=None):
             tmp.replace(path)
             if tasks_path:
                 task = {'task_id': row.get('task_id') or row['problem_id'], 'prompt': row['prompt'], 'hidden_tests': suite}
+                verification = build_verification_metadata(row, dataset)
+                if verification:
+                    task['verification'] = verification
                 with tasks_path.open('a', encoding='utf8') as stream:
                     stream.write(json.dumps(task) + '\n')
         print(f'Prepared {dataset}', flush=True)

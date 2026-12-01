@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 import textwrap
 import time
+from pathlib import Path
 
 import pytest
 
@@ -233,6 +234,12 @@ def test_harness_error_makes_report_incomplete(tmp_path):
 
 
 # ---- stage 5: advisory (20.1, 20.8) --------------------------------------------
+
+def test_custom_semgrep_rules_are_the_default():
+    v = ProjectVerifier(advisory=True)
+    assert v.semgrep_config.endswith("tivr/verification_rules.yaml")
+    assert Path(v.semgrep_config).is_file()
+
 
 def test_advisory_never_affects_gate():
     v = ProjectVerifier(advisory=True, semgrep="tivr-no-such-semgrep-binary")

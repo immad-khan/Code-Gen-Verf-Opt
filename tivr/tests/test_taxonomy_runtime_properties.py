@@ -46,7 +46,8 @@ def category(signal: str, message: str) -> str:
 prefixes = st.sampled_from(["runtime", "collection"])
 
 idents = st.from_regex(r"[a-z_][a-z0-9_]{0,10}", fullmatch=True).filter(
-    lambda s: not keyword.iskeyword(s))
+    lambda s: not keyword.iskeyword(s)
+    and not (s.startswith("__") and not s.endswith("__")))
 class_idents = st.from_regex(r"[A-Z][A-Za-z0-9_]{0,10}", fullmatch=True).filter(
     lambda s: not keyword.iskeyword(s))
 
