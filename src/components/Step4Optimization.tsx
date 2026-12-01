@@ -37,7 +37,11 @@ interface Step4OptimizationProps {
   optimizationResult: OptimizationResponse | null;
   compareResult?: CompareRepairResponse | null;
   isOptimizing: boolean;
-  onRunOptimization: (mode?: 'dou' | 'improved' | 'compare', sources?: ImprovedRepairSources) => void;
+  onRunOptimization: (
+    mode?: 'dou' | 'improved' | 'compare',
+    sources?: ImprovedRepairSources,
+    continuation?: { iteration: 2; files: GeneratedCodeFile[] },
+  ) => void;
   onBackToVerification: () => void;
   onApplyRepairedCode?: (files: GeneratedCodeFile[]) => void;
   forcedIteration?: number;
@@ -47,6 +51,7 @@ interface Step4OptimizationProps {
   backButtonLabel?: string;
   onProceedNext?: () => void;
   apiSettings?: ApiSettings;
+  originalPrompt?: string;
 }
 
 export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
@@ -65,6 +70,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   backButtonLabel = 'Back to Verification',
   onProceedNext,
   apiSettings,
+  originalPrompt,
 }) => {
   const [repairMode, setRepairMode] = useState<'dou' | 'improved' | 'compare'>('dou');
   const [sources, setSources] = useState<ImprovedRepairSources>({
@@ -74,7 +80,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
     history: true,
   });
   const [selectedBranch, setSelectedBranch] = useState<'dou' | 'improved'>('improved');
-  const [activeIterationTab, setActiveIterationTab] = useState<number>(forcedIteration ?? 1);
+  const [activeIterationTab, setActiveIterationTab] = useState<number>(forcedIteration ?? 0);
   const [selectedFileIndex, setSelectedFileIndex] = useState<number>(0);
   const [showPromptDetails, setShowPromptDetails] = useState<boolean>(false);
   const [codeCopied, setCodeCopied] = useState<boolean>(false);
@@ -91,20 +97,35 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   const iterations = activeOptResult?.iterations || [];
   const activeTab = forcedIteration ?? activeIterationTab;
   const currentIteration = iterations.find(it => it.iterationNumber === activeTab);
+  const diagnosisForSnapshot = activeTab === 0
+    ? initialDiagnosis
+    : (iterations.find(it => it.iterationNumber === activeTab + 1)?.diagnosis || finalDiagnosis);
+  const latestVerification = iterations.at(-1)?.reVerification as { overallVerdict?: string } | undefined;
+  const hasUnresolvedFailure = iterations.length === 1 && latestVerification?.overallVerdict !== 'VERIFIED';
+  const findingKey = (bug: BugClassification) => [
+    bug.taxonomyId,
+    (bug.file || '').toLowerCase().replace(/\\\\/g, '/'),
+    (bug.message || '').toLowerCase().replace(/\s+/g, ' ').trim(),
+  ].join('|');
+  const activeFindingKeys = new Set((diagnosisForSnapshot?.bugs || []).map(findingKey));
+  const resolvedFindings = activeTab > 0
+    ? (initialDiagnosis?.bugs || []).filter(bug => !activeFindingKeys.has(findingKey(bug)))
+    : [];
+  React.useEffect(() => {
+    if (forcedIteration == null && iterations.length > 0) setActiveIterationTab(iterations.length);
+  }, [forcedIteration, iterations.length]);
 
   const runResult = activeOptResult?.runResult;
   const measuredPassRate = (total?: number, rate?: number) => total && rate != null ? `${Math.round(rate)}%` : 'N/A';
-  const baselineRate = runResult?.baselineComparator ?? 29.2;
-  const baselineLabel = runResult?.baselineLabel ?? 'Paper, GPT-4';
-  const rsrDisplay = summary?.repairSuccessRate == null ? 'N/A' : `${summary.repairSuccessRate.toFixed(1)}%`;
   const isRepairSkipped = Boolean(activeOptResult?.repairSkipped || runResult?.repairSkipped);
+  const snapshotRate = (before: number, after: number) => before > 0 ? `${Math.round((Math.max(0, before - after) / before) * 100)}%` : 'N/A';
 
-  const filesToDisplay = currentIteration?.repairedFiles || result.generatedCode;
+  const filesToDisplay = activeTab === 0 ? result.generatedCode : (currentIteration?.repairedFiles || result.generatedCode);
   const selectedFile = filesToDisplay[selectedFileIndex] || filesToDisplay[0];
 
-  // Code before this iteration:
+  // Code before this iteration is the previous snapshot (raw LLM output for R1).
   const previousIteration = iterations.find(it => it.iterationNumber === activeTab - 1);
-  const beforeFiles = previousIteration ? previousIteration.repairedFiles : result.generatedCode;
+  const beforeFiles = activeTab <= 1 ? result.generatedCode : (previousIteration?.repairedFiles || result.generatedCode);
   const beforeFile = beforeFiles.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path)) || beforeFiles[selectedFileIndex] || null;
 
   const beforeCode = beforeFile?.content || '';
@@ -121,6 +142,13 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   };
 
   const handleTriggerRepair = () => {
+    if (!compareResult && optimizationResult?.iterations.length === 1 && optimizationResult.iterations[0].reVerification?.overallVerdict !== 'VERIFIED') {
+      onRunOptimization(repairMode, sources, {
+        iteration: 2,
+        files: optimizationResult.iterations[0].repairedFiles,
+      });
+      return;
+    }
     onRunOptimization(repairMode, sources);
   };
 
@@ -144,7 +172,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
             </span>
           </div>
           <p className="text-xs text-[color:var(--color-ink-muted)] mt-1">
-            Taxonomy-guided repair · up to two measured iterations.
+            Run one self-critique repair at a time. Review each verified snapshot before deciding whether to start the next iteration.
           </p>
         </div>
 
@@ -155,7 +183,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
             className="btn-ghost px-4 py-2 text-sm font-medium transition flex items-center gap-2 cursor-pointer border border-[color:var(--color-hairline)]"
           >
             <RefreshCw className={`w-4 h-4 ${isOptimizing ? 'animate-spin' : ''}`} />
-            {isOptimizing ? 'Repairing...' : repairMode === 'compare' ? 'Run Compare' : 'Re-run Repair'}
+            {isOptimizing ? 'Repairing...' : repairMode === 'compare' ? 'Run Compare' : iterations.length === 0 ? 'Run Iteration 1' : hasUnresolvedFailure ? 'Start Iteration 2' : 'Re-run Repair'}
           </button>
 
           {onProceedNext && (
@@ -507,14 +535,14 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
               Ready to Optimize &amp; Repair Code
             </h3>
             <p className="text-xs text-[color:var(--color-ink-muted)]">
-              Run taxonomy-guided repair: maps all verification failures to the paper's bug taxonomy (A.1–C.4), carries compiler traces into self-critique repair prompts, and performs 2 bounded repair iterations.
+              Run one repair iteration, inspect the repaired code and fresh locked-test result, then explicitly start iteration 2 if failures remain.
             </p>
           </div>
           <button
             onClick={handleTriggerRepair}
             className="btn-primary px-6 py-2.5 text-sm font-semibold flex items-center gap-2 cursor-pointer shadow-[0_6px_20px_rgba(124,58,237,0.4)]"
           >
-            <Sparkles className="w-4 h-4" /> Start 2-Iteration Repair
+            <Sparkles className="w-4 h-4" /> Run Iteration 1
           </button>
         </div>
       )}
@@ -528,24 +556,19 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
             <div className="card p-5 flex flex-col justify-between min-h-[170px] relative overflow-hidden">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[color:var(--color-ink-muted)] uppercase tracking-wider">
-                  Program repair outcome (single run)
+                  Program status after {iterations.length} repair iteration(s)
                 </span>
                 <TrendingUp className="w-4 h-4 text-emerald-400" />
               </div>
               <div>
                 <div className="text-3xl font-extrabold text-[color:var(--color-ink)]">
-                  {rsrDisplay}
+                  {summary?.finalVerdict || (isRepairSkipped ? 'NOT RUN' : '—')}
                 </div>
                 <div className="text-[11px] text-[color:var(--color-brand-soft)] mt-1 font-medium flex items-center gap-1">
-                  <span>Reference only · {baselineLabel}: {baselineRate}% over 120 initially failing programs</span>
+                  <span>Per-task result from locked pytest verification; not a paper aggregate rate.</span>
                 </div>
               </div>
-              <div className="w-full bg-[color:var(--color-surface-2)] h-2 rounded-full overflow-hidden border border-[color:var(--color-hairline)]">
-                <div
-                  className="h-full bg-gradient-to-r from-[#7c3aed] to-emerald-400 rounded-full transition-all duration-700"
-                  style={{ width: `${Math.min(100, summary?.repairSuccessRate || 0)}%` }}
-                />
-              </div>
+
             </div>
 
             {/* Card 2: Pass Rate Delta */}
@@ -574,9 +597,14 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                     {summary?.finalVerdict || 'NOT_VERIFIED'}
                   </span>
                 </div>
+                <div className="mt-2 text-[10px] text-[color:var(--color-ink-muted)]">
+                  R0: {runResult?.rounds.find(round => round.roundIndex === 0)?.testsSummary.passed ?? '—'}/{runResult?.rounds.find(round => round.roundIndex === 0)?.testsSummary.total ?? '—'} items
+                  {' → '}
+                  R{iterations.length}: {runResult?.rounds.at(-1)?.testsSummary.passed ?? '—'}/{runResult?.rounds.at(-1)?.testsSummary.total ?? '—'} items
+                </div>
               </div>
               <div className="text-[11px] text-[color:var(--color-ink-muted)]">
-                Pytest execution suite status
+                Pass rate = passed locked pytest items / all collected locked pytest items. Skipped/error items are not passes; advisory tools are excluded.
               </div>
             </div>
 
@@ -636,13 +664,13 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs px-2.5 py-1 rounded bg-[#7c3aed]/10 text-[color:var(--color-brand-soft)] border border-[#7c3aed]/30 font-semibold">
-                  Syntax findings removed: {summary?.syntaxRepairRate == null ? 'N/A' : `${summary.syntaxRepairRate}%`}
+                  Syntax findings reduced by: {snapshotRate(initialDiagnosis?.syntaxBugs ?? 0, diagnosisForSnapshot?.syntaxBugs ?? 0)}
                 </span>
                 <span className="text-xs px-2.5 py-1 rounded bg-[#7c3aed]/10 text-[color:var(--color-brand-soft)] border border-[#7c3aed]/30 font-semibold">
-                  Runtime findings removed: {summary?.runtimeRepairRate == null ? 'N/A' : `${summary.runtimeRepairRate}%`}
+                  Runtime findings reduced by: {snapshotRate(initialDiagnosis?.runtimeBugs ?? 0, diagnosisForSnapshot?.runtimeBugs ?? 0)}
                 </span>
                 <span className="text-xs px-2.5 py-1 rounded bg-[#7c3aed]/10 text-[color:var(--color-brand-soft)] border border-[#7c3aed]/30 font-semibold">
-                  Functional findings removed: {summary?.functionalRepairRate == null ? 'N/A' : `${summary.functionalRepairRate}%`}
+                  Functional findings reduced by: {snapshotRate(initialDiagnosis?.functionalBugs ?? 0, diagnosisForSnapshot?.functionalBugs ?? 0)}
                 </span>
               </div>
             </div>
@@ -656,7 +684,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                     Type A: Syntax Bug
                   </span>
                   <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/20">
-                    {summary?.syntaxRepairRate == null ? 'N/A' : `${summary.syntaxRepairRate}%`}
+                    {snapshotRate(initialDiagnosis?.syntaxBugs ?? 0, diagnosisForSnapshot?.syntaxBugs ?? 0)}
                   </span>
                 </div>
                 <div className="text-xs text-[color:var(--color-ink-muted)] space-y-1">
@@ -666,8 +694,8 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                 </div>
                 <div className="mt-3 pt-2 border-t border-[color:var(--color-hairline)] text-[11px] text-[color:var(--color-ink-faint)] flex justify-between">
                   <span>Initial: {initialDiagnosis?.syntaxBugs ?? 0}</span>
-                  <span className={(finalDiagnosis?.syntaxBugs ?? 0) === 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
-                    Remaining: {finalDiagnosis?.syntaxBugs ?? (summary?.syntaxRepairRate === 100 ? 0 : (initialDiagnosis?.syntaxBugs ?? 0))}
+                  <span className={(diagnosisForSnapshot?.syntaxBugs ?? 0) === 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
+                    At selected snapshot: {diagnosisForSnapshot?.syntaxBugs ?? 0}
                   </span>
                 </div>
               </div>
@@ -679,7 +707,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                     Type B: Runtime Bug
                   </span>
                   <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/20">
-                    {summary?.runtimeRepairRate == null ? 'N/A' : `${summary.runtimeRepairRate}%`}
+                    {snapshotRate(initialDiagnosis?.runtimeBugs ?? 0, diagnosisForSnapshot?.runtimeBugs ?? 0)}
                   </span>
                 </div>
                 <div className="text-xs text-[color:var(--color-ink-muted)] space-y-1">
@@ -689,8 +717,8 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                 </div>
                 <div className="mt-3 pt-2 border-t border-[color:var(--color-hairline)] text-[11px] text-[color:var(--color-ink-faint)] flex justify-between">
                   <span>Initial: {initialDiagnosis?.runtimeBugs ?? 0}</span>
-                  <span className={(finalDiagnosis?.runtimeBugs ?? 0) === 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
-                    Remaining: {finalDiagnosis?.runtimeBugs ?? (summary?.runtimeRepairRate === 100 ? 0 : (initialDiagnosis?.runtimeBugs ?? 0))}
+                  <span className={(diagnosisForSnapshot?.runtimeBugs ?? 0) === 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
+                    At selected snapshot: {diagnosisForSnapshot?.runtimeBugs ?? 0}
                   </span>
                 </div>
               </div>
@@ -702,7 +730,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                     Type C: Functional Bug
                   </span>
                   <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/20">
-                    {summary?.functionalRepairRate == null ? 'N/A' : `${summary.functionalRepairRate}%`}
+                    {snapshotRate(initialDiagnosis?.functionalBugs ?? 0, diagnosisForSnapshot?.functionalBugs ?? 0)}
                   </span>
                 </div>
                 <div className="text-xs text-[color:var(--color-ink-muted)] space-y-1">
@@ -712,22 +740,39 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                 </div>
                 <div className="mt-3 pt-2 border-t border-[color:var(--color-hairline)] text-[11px] text-[color:var(--color-ink-faint)] flex justify-between">
                   <span>Initial: {initialDiagnosis?.functionalBugs ?? 0}</span>
-                  <span className={(finalDiagnosis?.functionalBugs ?? 0) === 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
-                    Remaining: {finalDiagnosis?.functionalBugs ?? (summary?.functionalRepairRate === 100 ? 0 : (initialDiagnosis?.functionalBugs ?? 0))}
+                  <span className={(diagnosisForSnapshot?.functionalBugs ?? 0) === 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
+                    At selected snapshot: {diagnosisForSnapshot?.functionalBugs ?? 0}
                   </span>
                 </div>
               </div>
             </div>
 
+            {/* Finding status compares taxonomy, file, and normalized diagnostic message across snapshots. */}
+            {activeTab > 0 && initialDiagnosis?.bugs && (
+              <div className="rounded-lg border border-[color:var(--color-hairline)] bg-[color:var(--color-surface-2)] p-3 space-y-2">
+                <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
+                  <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-emerald-700">No longer reported: {resolvedFindings.length}</span>
+                  <span className="rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-rose-700">Still reported: {diagnosisForSnapshot?.bugs?.length ?? 0}</span>
+                </div>
+                <p className="text-[10px] text-[color:var(--color-ink-muted)]">Statuses reflect taxonomy re-diagnosis (matched by category, file, and diagnostic text), not proof of correctness; use the locked pytest outcome above for verification.</p>
+                {resolvedFindings.length > 0 && <ul className="space-y-1 text-[11px] text-emerald-800">
+                  {resolvedFindings.map((bug, index) => <li key={`${findingKey(bug)}-${index}`}>✓ {bug.taxonomyId} · {bug.secondaryType} · {bug.message}</li>)}
+                </ul>}
+              </div>
+            )}
             {/* Diagnosed Bugs Table */}
-            {initialDiagnosis?.bugs && initialDiagnosis.bugs.length > 0 && (
+            {diagnosisForSnapshot?.bugs && diagnosisForSnapshot.bugs.length === 0 && (
+              <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
+                No diagnosed finding remains in this snapshot. Confirm the locked pytest result above; taxonomy counts are diagnostic, not a substitute for test outcomes.
+              </div>
+            )}
+            {diagnosisForSnapshot?.bugs && diagnosisForSnapshot.bugs.length > 0 && (
               <div className="mt-2 space-y-2">
                 <h4 className="text-xs font-bold text-[color:var(--color-ink-muted)] uppercase tracking-wider">
-                  Initial Verified Findings &amp; Taxonomy Proofs
+                  {activeTab === 0 ? 'Original findings at R0' : `Findings still present after R${activeTab}`}
                 </h4>
                 <div className="space-y-2">
-                  {initialDiagnosis.bugs.map((bug: BugClassification, idx: number) => {
-                    const isResolved = summary?.repairSuccessRate === 100 || (finalDiagnosis != null && !finalDiagnosis.bugs.some(b => b.taxonomyId === bug.taxonomyId && b.message === bug.message));
+                  {diagnosisForSnapshot.bugs.map((bug: BugClassification, idx: number) => {
                     return (
                     <div
                       key={idx}
@@ -757,19 +802,9 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                         )}
                       </div>
                       <div className="shrink-0">
-                        {summary?.repairSuccessRate == null ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-[#7c3aed]/10 text-[color:var(--color-brand-soft)] border border-[#7c3aed]/20">
-                            Round 0 finding
-                          </span>
-                        ) : isResolved ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                            <Check className="w-3 h-3" /> Resolved in repair
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                            Unresolved
-                          </span>
-                        )}
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${activeTab === 0 ? 'bg-[#7c3aed]/10 text-[color:var(--color-brand-soft)] border border-[#7c3aed]/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}`}>
+                          {activeTab === 0 ? 'Present at R0' : `Still present after R${activeTab}`}
+                        </span>
                       </div>
                     </div>
                   );
@@ -779,16 +814,29 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
             )}
           </div>
 
-          {/* Iteration Progression Journey (Section 6, k=1 & k=2) */}
+          {iterations.length === 1 && latestVerification?.overallVerdict === 'VERIFIED' && (
+            <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
+              Iteration 1 passed the locked pytest suite. Iteration 2 is not required for this task; the paper's 29.2% is an aggregate over 120 initially failing programs, not a per-task target.
+            </div>
+          )}
+
+          {/* Iteration Progression Journey: raw output, then separately run R1 and R2 */}
           <div className="card overflow-hidden">
-            {/* Iteration Tabs */}
+            {/* Three paper-aligned snapshots: raw model output, R1, and R2. */}
             <div className="flex items-center border-b border-[color:var(--color-hairline)] bg-[color:var(--color-surface-1)] px-5 pt-3 gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveIterationTab(0)}
+                className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 transition border-b-2 cursor-pointer ${activeTab === 0 ? 'border-[#7c3aed] text-[color:var(--color-brand-soft)]' : 'border-transparent text-[color:var(--color-ink-muted)] hover:text-[color:var(--color-ink)]'}`}
+              >
+                <FileCode className="w-4 h-4" /> Raw LLM output · R0
+              </button>
               {iterations.map((it: OptimizationIteration) => (
                 <button
                   key={it.iterationNumber}
                   onClick={() => setActiveIterationTab(it.iterationNumber)}
                   className={`pb-3 px-3 text-xs font-semibold flex items-center gap-2 transition border-b-2 cursor-pointer ${
-                    activeIterationTab === it.iterationNumber
+                    activeTab === it.iterationNumber
                       ? 'border-[#7c3aed] text-[color:var(--color-brand-soft)]'
                       : 'border-transparent text-[color:var(--color-ink-muted)] hover:text-[color:var(--color-ink)]'
                   }`}
@@ -796,11 +844,40 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                   <GitCommit className="w-4 h-4" />
                   Iteration {it.iterationNumber}
                   <span className="px-1.5 py-0.2 rounded text-[10px] bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)]">
-                    +{it.bugsFixedThisIteration} fixed
+                    {it.bugsRemainingAfter} findings
+                  </span>
+                  <span className={`px-1.5 py-0.2 rounded text-[10px] border ${it.reVerification?.overallVerdict === 'VERIFIED' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700' : 'border-amber-500/30 bg-amber-500/10 text-amber-800'}`}>
+                    {it.reVerification?.overallVerdict || 'Verification unavailable'}
                   </span>
                 </button>
               ))}
             </div>
+
+            {activeTab === 0 && (
+              <div className="p-6 space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-[color:var(--color-ink)]">Raw LLM output · Round 0</h3>
+                  <p className="mt-1 text-xs text-[color:var(--color-ink-muted)]">Original generated files, before any critique or repair. This is the baseline snapshot used to compare R1 and R2.</p>
+                </div>
+                {originalPrompt && (
+                  <details className="rounded-lg border border-[color:var(--color-hairline)]">
+                    <summary className="cursor-pointer px-3 py-2 text-xs font-semibold">View original task prompt</summary>
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap border-t border-[color:var(--color-hairline)] p-3 text-xs">{originalPrompt}</pre>
+                  </details>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {result.generatedCode.map((file, index) => (
+                    <button key={file.path || file.name} type="button" onClick={() => setSelectedFileIndex(index)} className={`rounded border px-3 py-1.5 text-xs font-mono cursor-pointer ${selectedFileIndex === index ? 'border-violet-500 bg-violet-50 text-violet-900' : 'border-[color:var(--color-hairline)] text-[color:var(--color-ink-muted)]'}`}>
+                      {file.path || file.name}
+                    </button>
+                  ))}
+                </div>
+                <pre className="max-h-[560px] overflow-auto whitespace-pre rounded-lg bg-slate-950 p-4 text-xs text-slate-100">{selectedFile?.content || '# No generated source file was returned.'}</pre>
+                <div className="text-xs text-[color:var(--color-ink-muted)]">
+                  Initial diagnosis: {initialDiagnosis?.totalBugs ?? 0} finding(s). {iterations.length === 0 ? 'Run Iteration 1 to receive the first repaired snapshot.' : ''}
+                </div>
+              </div>
+            )}
 
             {/* Iteration Tab Content */}
             {currentIteration && (
@@ -812,7 +889,13 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                       Iteration {currentIteration.iterationNumber} Execution Summary
                     </div>
                     <div className="text-sm font-bold text-[color:var(--color-ink)] mt-0.5">
-                      Fixed {currentIteration.bugsFixedThisIteration} diagnosed bug(s) · {currentIteration.bugsRemainingAfter} remaining
+                      Net finding-count reduction: {currentIteration.bugsFixedThisIteration} · {currentIteration.bugsRemainingAfter} finding(s) after verification
+                    </div>
+                    <div className="mt-1 text-xs text-[color:var(--color-ink-muted)]">
+                      Locked pytest outcome: {currentIteration.reVerification?.overallVerdict || 'not available'}
+                      {' · '}{currentIteration.reVerification?.metrics?.passedTests ?? '—'}/{currentIteration.reVerification?.metrics?.totalTests ?? '—'} items passed
+                      {currentIteration.reVerification?.metrics?.skippedTests > 0 ? ` · ${currentIteration.reVerification.metrics.skippedTests} skipped` : ''}
+                      {currentIteration.reVerification?.metrics?.errorTests > 0 ? ` · ${currentIteration.reVerification.metrics.errorTests} errors` : ''}
                     </div>
                   </div>
                   <div className="text-xs text-[color:var(--color-ink-muted)]">

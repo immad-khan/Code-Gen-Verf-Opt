@@ -48,3 +48,19 @@ describe('parsePytestCaseLogs', () => {
     expect(parsePytestCaseLogs(undefined)).toEqual([]);
   });
 });
+
+it('keeps every passing item visible when pytest emits multiple verbose rows', () => {
+  const output = [
+    'collected 5 items',
+    'test_math.py::test_zero PASSED [ 20%]',
+    'test_math.py::test_one PASSED [ 40%]',
+    'test_math.py::test_many PASSED [ 60%]',
+    'test_math.py::test_negative PASSED [ 80%]',
+    'test_math.py::test_large PASSED [100%]',
+    '5 passed in 0.05s',
+  ].join('\n');
+  const cases = parsePytestCaseLogs(output);
+  expect(cases).toHaveLength(5);
+  expect(cases.every((testCase) => testCase.outcome === 'PASSED')).toBe(true);
+  expect(cases.map((testCase) => testCase.nodeId)).toContain('test_math.py::test_large');
+});

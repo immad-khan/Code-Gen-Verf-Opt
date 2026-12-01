@@ -7,7 +7,7 @@ function response(value: Partial<VerificationResponse>): VerificationResponse {
 }
 
 describe('summarizeVerificationScore', () => {
-  it('does not confuse a 100% pytest rate with an overall passing verification', () => {
+  it('counts only pipeline techniques and does not mix in advisory samples', () => {
     const score = summarizeVerificationScore(response({
       techniques: [
         { status: 'PASS' },
@@ -16,28 +16,13 @@ describe('summarizeVerificationScore', () => {
         { status: 'SKIP' },
       ] as VerificationResponse['techniques'],
       independentChecks: {
-        promptExamples: { executed: false, totalExamples: 0, passedExamples: 0, failedExamples: 0, examples: [], warnings: [] },
-        fuzzCheck: { executed: true, inputsTried: 50, hasUnexpectedException: true, hasWrongReturnType: false, hasTimeout: false, warnings: ['unexpected ValueError'] },
-        secondSolution: { enabled: false, executed: false, totalInputsTested: 0, disagreementCount: 0, disagreements: [], warnings: [] },
-        allWarnings: ['unexpected ValueError'],
+        promptExamples: { executed: true, totalExamples: 2, passedExamples: 2, failedExamples: 0, examples: [], warnings: [] },
+        fuzzCheck: { executed: true, inputsTried: 50, successfulCalls: 50, hasUnexpectedException: false, expectedRejections: 0, expectedExceptionCount: 0, expectedExceptions: [], unexpectedExceptionCount: 0, unexpectedExceptions: [], hasWrongReturnType: false, wrongReturnTypeCount: 0, returnTypeChecked: true, expectedReturnType: 'int', observedReturnTypes: ['int'], slowCallCount: 0, durationThresholdMs: 1000, maxDurationMs: 10, hasTimeout: false, timedOut: false, harnessError: null, warnings: [] },
+        allWarnings: [],
       },
     }));
 
-    expect(score).toEqual({ passed: 2, evaluated: 5, score: 40 });
-  });
-
-  it('includes executed prompt examples once, without double-counting allWarnings', () => {
-    const score = summarizeVerificationScore(response({
-      techniques: [{ status: 'PASS' }] as VerificationResponse['techniques'],
-      independentChecks: {
-        promptExamples: { executed: true, totalExamples: 2, passedExamples: 1, failedExamples: 1, examples: [], warnings: ['mismatch'] },
-        fuzzCheck: { executed: false, inputsTried: 0, hasUnexpectedException: false, hasWrongReturnType: false, hasTimeout: false, warnings: [] },
-        secondSolution: { enabled: false, executed: false, totalInputsTested: 0, disagreementCount: 0, disagreements: [], warnings: [] },
-        allWarnings: ['mismatch'],
-      },
-    }));
-
-    expect(score).toEqual({ passed: 1, evaluated: 2, score: 50 });
+    expect(score).toEqual({ passed: 2, evaluated: 4, score: 50 });
   });
 
   it('returns no score when no checks have run', () => {

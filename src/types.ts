@@ -224,34 +224,31 @@ export interface PromptExamplesCheckResult {
 export interface FuzzCheckResult {
   executed: boolean;
   inputsTried: number;
+  successfulCalls: number;
   hasUnexpectedException: boolean;
-  expectedRejections?: number;
+  expectedRejections: number;
+  expectedExceptionCount: number;
+  expectedExceptions: string[];
+  unexpectedExceptionCount: number;
+  unexpectedExceptions: string[];
   hasWrongReturnType: boolean;
+  wrongReturnTypeCount: number;
+  returnTypeChecked: boolean;
+  expectedReturnType: string | null;
+  observedReturnTypes: string[];
+  slowCallCount: number;
+  durationThresholdMs: number;
+  maxDurationMs: number | null;
   hasTimeout: boolean;
+  timedOut: boolean;
+  harnessError: string | null;
   failureDetails?: string;
-  warnings: string[];
-}
-
-export interface DisagreementDetail {
-  input: string;
-  solution1Output: string;
-  solution2Output: string;
-}
-
-export interface SecondSolutionCheckResult {
-  enabled: boolean;
-  executed: boolean;
-  secondaryModel?: string;
-  totalInputsTested: number;
-  disagreementCount: number;
-  disagreements: DisagreementDetail[];
   warnings: string[];
 }
 
 export interface IndependentChecksResult {
   promptExamples: PromptExamplesCheckResult;
   fuzzCheck: FuzzCheckResult;
-  secondSolution: SecondSolutionCheckResult;
   allWarnings: string[];
 }
 

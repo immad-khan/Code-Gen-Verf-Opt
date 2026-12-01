@@ -1,10 +1,9 @@
 """
 independent_checks.py — Independent Checks Engine
-Runs 3 advisory checks (warnings only, never changes verdict or locked tests):
+Runs two advisory checks (warnings only; never changes verdict or locked tests):
 1. Prompt examples: extracts examples from user prompt, runs them as extra tests labeled "from prompt".
 2. Fuzz check: Hypothesis testing derived from signature type hints. Flags unexpected exceptions,
    wrong return types, and timeouts. Shows count of inputs tried.
-3. Optional second solution: compares solution 1 vs solution 2 outputs on test & fuzz inputs to find disagreements.
 """
 from __future__ import annotations
 import ast
@@ -192,39 +191,33 @@ def get_strategy_for_type(type_hint: str) -> Optional[Any]:
 
 
 def extract_signature_info(func_obj: Any, signature_str: Optional[str] = None) -> Tuple[Dict[str, str], Optional[str]]:
-    """Extracts parameter type hints and return type hint from signature or function annotations."""
+    """Read only declared parameter and return annotations; never invent types."""
     param_types: Dict[str, str] = {}
     return_type: Optional[str] = None
 
-    # Try inspect/annotations first
     import inspect
     try:
         sig = inspect.signature(func_obj)
         for name, param in sig.parameters.items():
             if param.annotation is not inspect.Parameter.empty:
                 param_types[name] = getattr(param.annotation, "__name__", str(param.annotation))
-            else:
-                param_types[name] = "int" # default fallback
         if sig.return_annotation is not inspect.Signature.empty:
             return_type = getattr(sig.return_annotation, "__name__", str(sig.return_annotation))
     except Exception:
         pass
 
-    # If signature string was provided, parse via ast
-    if signature_str and not param_types:
+    # The interface signature is authoritative when the generated function drops
+    # annotations. Parse it to retain declared types instead of silently assuming int.
+    if signature_str:
         try:
             tree = ast.parse(f"{signature_str.strip().rstrip(':')}: pass")
-            for node in ast.walk(tree):
-                if isinstance(node, ast.FunctionDef):
-                    for arg in node.args.args:
-                        arg_name = arg.arg
-                        if arg.annotation:
-                            param_types[arg_name] = ast.unparse(arg.annotation)
-                        else:
-                            param_types[arg_name] = "int"
-                    if node.returns:
-                        return_type = ast.unparse(node.returns)
-                    break
+            fn = next((node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)), None)
+            if fn:
+                for arg in fn.args.args:
+                    if arg.annotation and arg.arg not in param_types:
+                        param_types[arg.arg] = ast.unparse(arg.annotation)
+                if fn.returns and return_type is None:
+                    return_type = ast.unparse(fn.returns)
         except Exception:
             pass
 
@@ -233,7 +226,7 @@ def extract_signature_info(func_obj: Any, signature_str: Optional[str] = None) -
 
 def extract_allowed_exceptions(prompt: str, docstring: str) -> List[str]:
     """Finds expected exception types explicitly mentioned in prompt or docstring."""
-    allowed = ["AssertionError"] # Assertion checks inside solution
+    allowed: List[str] = []
     combined = f"{prompt}\n{docstring}".lower()
     for exc in ["valueerror", "typeerror", "keyerror", "indexerror", "zerodivisionerror", "runtimeerror"]:
         if f"raise {exc}" in combined or f"raises {exc}" in combined or f"raise a {exc}" in combined:
@@ -258,171 +251,143 @@ def _is_expected_input_rejection(exc: Exception) -> bool:
 
 
 def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Optional[str] = None) -> Dict[str, Any]:
-    """Runs Hypothesis fuzz check on func_obj according to signature type hints."""
+    """Run bounded Hypothesis examples using declared argument/return types only."""
+    empty = {
+        "executed": False, "inputsTried": 0, "successfulCalls": 0,
+        "hasUnexpectedException": False, "expectedRejections": 0,
+        "hasWrongReturnType": False, "wrongReturnTypeCount": 0,
+        "returnTypeChecked": False, "expectedReturnType": None,
+        "observedReturnTypes": [], "unexpectedExceptions": [],
+        "expectedExceptions": [], "slowCallCount": 0,
+        "durationThresholdMs": 1000, "maxDurationMs": 0,
+        "hasTimeout": False, "timedOut": False,
+        "harnessError": None, "failureDetails": "", "warnings": []
+    }
     if not HAS_HYPOTHESIS:
-        return {
-            "executed": False,
-            "inputsTried": 0,
-            "hasUnexpectedException": False,
-            "hasWrongReturnType": False,
-            "hasTimeout": False,
-            "failureDetails": "Hypothesis library is not available in environment.",
-            "warnings": ["Hypothesis not installed in environment."]
-        }
+        empty["failureDetails"] = "Hypothesis is not installed; fuzz check did not run."
+        empty["warnings"] = ["Hypothesis not installed in environment."]
+        return empty
 
     param_types, return_type = extract_signature_info(func_obj, signature_str)
-    allowed_exceptions = extract_allowed_exceptions(prompt, docstring)
-
-    # Build strategies
     strategies_dict: Dict[str, Any] = {}
-    skipped_types: List[str] = []
-
-    for name, th in param_types.items():
-        strat = get_strategy_for_type(th)
-        if strat is not None:
-            strategies_dict[name] = strat
+    unsupported: List[str] = []
+    for name, hint in param_types.items():
+        strategy = get_strategy_for_type(hint)
+        if strategy is None:
+            unsupported.append(f"{name}: {hint}")
         else:
-            skipped_types.append(f"{name}: {th}")
+            strategies_dict[name] = strategy
 
+    warnings: List[str] = []
+    if unsupported:
+        warnings.append("Unsupported declared parameter type(s), not fuzzed: " + ", ".join(unsupported))
     if not strategies_dict:
-        # Fallback to basic integer strategies
-        for name in param_types:
-            strategies_dict[name] = st.integers(min_value=-1000, max_value=1000)
+        empty["failureDetails"] = "Fuzz check not run: no supported declared parameter types were available."
+        empty["warnings"] = warnings + [empty["failureDetails"]]
+        return empty
 
-    inputs_tried = 0
-    unexpected_exceptions: List[str] = []
-    expected_rejections: List[str] = []
-    wrong_returns: List[str] = []
-    timeouts: List[str] = []
-    warnings: List[str] = []
-
-    if skipped_types:
-        warnings.append(f"Fuzzing skipped unsupported parameter types: {', '.join(skipped_types)}")
-
-    # We run up to 50 generated inputs using hypothesis
-    def fuzz_target(**kwargs):
-        nonlocal inputs_tried
-        inputs_tried += 1
-        t0 = time.perf_counter()
-        try:
-            res = func_obj(**kwargs)
-            duration = (time.perf_counter() - t0) * 1000
-            if duration > 500: # 500 ms per input
-                timeouts.append(f"Input {kwargs} took {duration:.1f}ms (>500ms timeout threshold)")
-
-            # Check return type if annotated
-            if return_type and return_type in ("int", "float", "str", "bool", "list", "dict"):
-                expected_cls = {"int": int, "float": (int, float), "str": str, "bool": bool, "list": list, "dict": dict}[return_type]
-                if not isinstance(res, expected_cls):
-                    wrong_returns.append(f"On input {kwargs}: expected return type '{return_type}', got '{type(res).__name__}' ({repr(res)})")
-
-        except Exception as e:
-            exc_name = type(e).__name__
-            if _is_expected_input_rejection(e):
-                expected_rejections.append(f"Rejected invalid input {kwargs}: {exc_name}: {e}")
-            elif exc_name not in allowed_exceptions and not any(a.lower() == exc_name.lower() for a in allowed_exceptions):
-                unexpected_exceptions.append(f"Unexpected {exc_name} on input {kwargs}: {e}")
-
-    try:
-        decorated = given(**strategies_dict)(
-            settings(max_examples=50, deadline=1000, database=None)(fuzz_target)
-        )
-        decorated()
-    except Exception as harness_err:
-        pass
-
-    has_unexpected_exc = len(unexpected_exceptions) > 0
-    has_wrong_return = len(wrong_returns) > 0
-    has_timeout = len(timeouts) > 0
-
-    for err in expected_rejections[:3]:
-        warnings.append(f"[fuzz check] Expected input rejection: {err}")
-    for err in unexpected_exceptions[:3]:
-        warnings.append(f"[fuzz check] {err}")
-    for err in wrong_returns[:3]:
-        warnings.append(f"[fuzz check] {err}")
-    for err in timeouts[:2]:
-        warnings.append(f"[fuzz check] {err}")
-
-    details = []
-    if inputs_tried > 0:
-        details.append(f"Tried {inputs_tried} inputs via Hypothesis")
-    if expected_rejections:
-        details.append(f"{len(expected_rejections)} invalid input(s) explicitly rejected")
-    if not (has_unexpected_exc or has_wrong_return or has_timeout):
-        if not expected_rejections:
-            details.append("0 anomalies detected")
-    else:
-        if has_unexpected_exc: details.append(f"{len(unexpected_exceptions)} unexpected exception(s)")
-        if has_wrong_return: details.append(f"{len(wrong_returns)} wrong return type(s)")
-        if has_timeout: details.append(f"{len(timeouts)} timeout(s)")
-
-    return {
-        "executed": True,
-        "inputsTried": inputs_tried,
-        "hasUnexpectedException": has_unexpected_exc,
-        "expectedRejections": len(expected_rejections),
-        "hasWrongReturnType": has_wrong_return,
-        "hasTimeout": has_timeout,
-        "failureDetails": "; ".join(details),
-        "warnings": warnings
+    return_classes = {
+        "int": int, "float": (int, float), "str": str,
+        "bool": bool, "list": list, "dict": dict,
     }
+    expected_class = return_classes.get((return_type or "").strip())
+    completed = 0
+    successful = 0
+    expected_exceptions: List[str] = []
+    unexpected_exceptions: List[str] = []
+    wrong_returns: List[str] = []
+    observed_return_types: List[str] = []
+    slow_calls: List[str] = []
+    durations: List[float] = []
+    allowed_exceptions = {name.lower() for name in extract_allowed_exceptions(prompt, docstring)}
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 3. Optional Second Solution (Differential Testing / Disagreements)
-# ─────────────────────────────────────────────────────────────────────────────
-
-def run_differential_testing(
-    func1: Any,
-    func2: Any,
-    test_inputs: List[Tuple[Any, ...]],
-    secondary_model_name: str
-) -> Dict[str, Any]:
-    """
-    Runs both func1 and func2 across test_inputs and checks for disagreements.
-    """
-    disagreements: List[Dict[str, str]] = []
-    warnings: List[str] = []
-    inputs_tested = 0
-
-    for args in test_inputs:
-        inputs_tested += 1
-        out1, err1 = None, None
-        out2, err2 = None, None
-
+    def fuzz_target(**kwargs):
+        nonlocal completed, successful
+        completed += 1
+        started = time.perf_counter()
         try:
-            out1 = func1(*args) if isinstance(args, (tuple, list)) else func1(args)
-        except Exception as e:
-            err1 = f"<{type(e).__name__}>"
+            result = func_obj(**kwargs)
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            durations.append(elapsed_ms)
+            successful += 1
+            result_type = type(result).__name__
+            if result_type not in observed_return_types:
+                observed_return_types.append(result_type)
+            if elapsed_ms > 1000:
+                slow_calls.append(f"{elapsed_ms:.1f} ms for input {kwargs!r}")
+            if expected_class is not None and not isinstance(result, expected_class):
+                wrong_returns.append(
+                    f"Input {kwargs!r}: declared {return_type}, got {result_type} ({result!r})"
+                )
+        except Exception as exc:
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            durations.append(elapsed_ms)
+            name = type(exc).__name__
+            detail = f"{name} on input {kwargs!r}: {exc}"
+            if _is_expected_input_rejection(exc) or name.lower() in allowed_exceptions:
+                expected_exceptions.append(detail)
+            else:
+                unexpected_exceptions.append(detail)
+            if elapsed_ms > 1000:
+                slow_calls.append(f"{elapsed_ms:.1f} ms for input {kwargs!r}")
 
-        try:
-            out2 = func2(*args) if isinstance(args, (tuple, list)) else func2(args)
-        except Exception as e:
-            err2 = f"<{type(e).__name__}>"
+    harness_error = None
+    try:
+        settings(max_examples=50, deadline=None, database=None)(
+            given(**strategies_dict)(fuzz_target)
+        )()
+    except Exception as exc:
+        harness_error = f"Hypothesis runner error: {type(exc).__name__}: {exc}"
+        warnings.append(harness_error)
 
-        val1 = repr(out1) if err1 is None else err1
-        val2 = repr(out2) if err2 is None else err2
+    slow_count = len(slow_calls)
+    wrong_count = len(wrong_returns)
+    unexpected_count = len(unexpected_exceptions)
+    details = [f"Completed {completed} generated input(s); {successful} returned normally"]
+    if expected_exceptions:
+        details.append(f"Observed {len(expected_exceptions)} documented/validation exception(s)")
+    if unexpected_count:
+        details.append(f"Observed {unexpected_count} unexpected exception(s)")
+    if expected_class is None:
+        details.append("Return type not checked: no supported return annotation was declared")
+    elif wrong_count:
+        details.append(f"{wrong_count} return value(s) violated declared type {return_type}")
+    else:
+        details.append(f"All {successful} returned value(s) matched declared type {return_type}")
+    if durations:
+        details.append(f"Slow-call threshold: 1000 ms; maximum observed: {max(durations):.1f} ms")
+    if slow_count:
+        details.append(f"{slow_count} call(s) exceeded the measured slow-call threshold")
 
-        if val1 != val2:
-            arg_repr = repr(args)
-            disagreements.append({
-                "input": arg_repr,
-                "solution1Output": val1,
-                "solution2Output": val2
-            })
-            warnings.append(
-                f"[second solution] Disagreement on input {arg_repr}: "
-                f"primary returned {val1}, {secondary_model_name} returned {val2}"
-            )
+    for item in unexpected_exceptions[:5]:
+        warnings.append("[fuzz check] Unexpected exception: " + item)
+    for item in wrong_returns[:5]:
+        warnings.append("[fuzz check] Wrong return type: " + item)
+    if slow_count:
+        warnings.extend("[fuzz check] Slow call: " + item for item in slow_calls[:3])
 
     return {
-        "enabled": True,
-        "executed": True,
-        "secondaryModel": secondary_model_name,
-        "totalInputsTested": inputs_tested,
-        "disagreementCount": len(disagreements),
-        "disagreements": disagreements,
+        "executed": completed > 0,
+        "inputsTried": completed,
+        "successfulCalls": successful,
+        "hasUnexpectedException": unexpected_count > 0,
+        "expectedRejections": len(expected_exceptions),
+        "expectedExceptionCount": len(expected_exceptions),
+        "expectedExceptions": expected_exceptions[:10],
+        "unexpectedExceptionCount": unexpected_count,
+        "unexpectedExceptions": unexpected_exceptions[:10],
+        "hasWrongReturnType": wrong_count > 0,
+        "wrongReturnTypeCount": wrong_count,
+        "returnTypeChecked": expected_class is not None,
+        "expectedReturnType": return_type if expected_class is not None else None,
+        "observedReturnTypes": observed_return_types,
+        "slowCallCount": slow_count,
+        "durationThresholdMs": 1000,
+        "maxDurationMs": round(max(durations), 1) if durations else None,
+        "hasTimeout": False,
+        "timedOut": False,
+        "harnessError": harness_error,
+        "failureDetails": "; ".join(details),
         "warnings": warnings
     }
 
@@ -442,10 +407,8 @@ def main():
 
     prompt = config.get("prompt", "")
     solution_code = config.get("solutionCode", "")
-    solution2_code = config.get("solution2Code")
     signature_str = config.get("signature")
     func_name = config.get("funcName", "solution")
-    secondary_model = config.get("secondaryModel", "Secondary Model")
 
     # Write solution to local temp namespace and import
     loc_sol: Dict[str, Any] = {}
@@ -455,7 +418,6 @@ def main():
         print(json.dumps({
             "promptExamples": {"executed": False, "warnings": [f"Could not load solution.py: {e}"]},
             "fuzzCheck": {"executed": False, "warnings": [f"Could not load solution.py: {e}"]},
-            "secondSolution": {"enabled": False, "executed": False, "warnings": []},
             "allWarnings": [f"Solution syntax/load error: {e}"]
         }))
         return
@@ -474,12 +436,11 @@ def main():
         print(json.dumps({
             "promptExamples": {"executed": False, "warnings": ["No callable function found in solution.py"]},
             "fuzzCheck": {"executed": False, "warnings": ["No callable function found in solution.py"]},
-            "secondSolution": {"enabled": False, "executed": False, "warnings": []},
             "allWarnings": ["No callable function found in solution."]
         }))
         return
 
-    docstring = inspect_doc = inspect_str = getattr(func_obj, "__doc__", "") or ""
+    docstring = getattr(func_obj, "__doc__", "") or ""
 
     # 1. Check 1: Prompt Examples
     examples = extract_prompt_examples(prompt, func_name)
@@ -488,52 +449,10 @@ def main():
     # 2. Check 2: Fuzz Check
     fuzz_res = run_fuzz_check(func_obj, prompt, docstring, signature_str)
 
-    # 3. Check 3: Optional Second Solution
-    second_res = {"enabled": False, "executed": False, "secondaryModel": None, "totalInputsTested": 0, "disagreementCount": 0, "disagreements": [], "warnings": []}
-    if solution2_code and solution2_code.strip():
-        loc_sol2: Dict[str, Any] = {}
-        try:
-            exec(compile(solution2_code, "solution2.py", "exec"), loc_sol2)
-            func_obj2 = loc_sol2.get(func_name)
-            if callable(func_obj2):
-                # Collect inputs to test
-                sample_inputs: List[Any] = []
-                for ex in examples:
-                    try:
-                        # Extract args inside func_name(...)
-                        call_expr = ex["input"]
-                        tree = ast.parse(call_expr)
-                        for node in ast.walk(tree):
-                            if isinstance(node, ast.Call):
-                                args_vals = [ast.literal_eval(a) for a in node.args]
-                                sample_inputs.append(tuple(args_vals) if len(args_vals) > 1 else (args_vals[0] if args_vals else ()))
-                                break
-                    except Exception:
-                        pass
-
-                # Add some standard input probes
-                if not sample_inputs:
-                    sample_inputs = [(0,), (1,), (-1,), (10,), (100,)]
-
-                second_res = run_differential_testing(func_obj, func_obj2, sample_inputs, secondary_model)
-        except Exception as e:
-            second_res = {
-                "enabled": True,
-                "executed": False,
-                "secondaryModel": secondary_model,
-                "warnings": [f"Could not load secondary solution: {e}"]
-            }
-
-    all_warnings = (
-        prompt_res.get("warnings", []) +
-        fuzz_res.get("warnings", []) +
-        second_res.get("warnings", [])
-    )
-
+    all_warnings = prompt_res.get("warnings", []) + fuzz_res.get("warnings", [])
     output = {
         "promptExamples": prompt_res,
         "fuzzCheck": fuzz_res,
-        "secondSolution": second_res,
         "allWarnings": all_warnings
     }
 

@@ -22,6 +22,10 @@ public class CodeMetrics
     public int TotalTests { get; set; }
     public int PassedTests { get; set; }
     public int FailedTests { get; set; }
+    public int SkippedTests { get; set; }
+    public int ErrorTests { get; set; }
+    public int DeselectedTests { get; set; }
+    public long PytestDurationMs { get; set; }
 
     // Code quality / complexity metrics
     public int TotalLinesOfCode { get; set; }      // non-blank lines across all files

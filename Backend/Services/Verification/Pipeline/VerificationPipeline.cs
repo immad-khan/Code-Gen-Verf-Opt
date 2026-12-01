@@ -105,33 +105,30 @@ public class VerificationPipeline : IVerificationPipeline
 
             response.Metrics = await ComputeMetricsAsync(context, t1, t3, t4, t6, t7);
 
-            // 6. Strict Verdict Determination
-            // Verdict VERIFIED only if pytest actually ran and all tests passed, and no other check is FAIL/SKIP/ERROR.
-            bool anyFail = response.Techniques.Any(t => t.Status == "FAIL");
-            bool anyError = response.Techniques.Any(t => t.Status == "ERROR");
-            bool anySkipped = response.Techniques.Any(t => t.Status == "SKIP");
+            // Correctness gate is syntax, imports, locked pytest, and runtime execution.
+            // Mypy/Radon/Semgrep are displayed separately as advisory analysis and cannot
+            // turn a correct program into FAIL or an unavailable advisory into NOT_VERIFIED.
+            var correctnessChecks = response.Techniques.Where(t => t.Id is >= 1 and <= 4).ToList();
+            bool correctnessFail = correctnessChecks.Any(t => t.Status == "FAIL");
+            bool correctnessError = correctnessChecks.Any(t => t.Status == "ERROR");
+            bool correctnessIncomplete = correctnessChecks.Count != 4 || correctnessChecks.Any(t => t.Status == "SKIP");
             bool pytestExecutedAndPassed = t3 != null &&
                                            t3.Status == "PASS" &&
                                            response.Metrics.TotalTests > 0 &&
-                                           response.Metrics.FailedTests == 0;
+                                           response.Metrics.PassedTests == response.Metrics.TotalTests &&
+                                           response.Metrics.FailedTests == 0 &&
+                                           response.Metrics.ErrorTests == 0 &&
+                                           response.Metrics.SkippedTests == 0 &&
+                                           response.Metrics.DeselectedTests == 0;
 
-            if (anyFail)
-            {
+            if (correctnessFail)
                 response.OverallVerdict = "FAIL";
-            }
-            else if (anyError)
-            {
+            else if (correctnessError)
                 response.OverallVerdict = "ERROR";
-            }
-            else if (pytestExecutedAndPassed && !anySkipped)
-            {
+            else if (!correctnessIncomplete && pytestExecutedAndPassed)
                 response.OverallVerdict = "VERIFIED";
-            }
             else
-            {
-                // When checks are SKIPPED or no tests ran, it is NOT clean and cannot be VERIFIED.
                 response.OverallVerdict = "NOT_VERIFIED";
-            }
         }
         catch (Exception ex)
         {
@@ -146,6 +143,12 @@ public class VerificationPipeline : IVerificationPipeline
         }
 
         return response;
+    }
+
+    private static int ReadSummaryCount(string output, string outcome)
+    {
+        var match = Regex.Match(output, $@"(?i)(\d+)\s+{Regex.Escape(outcome)}\b");
+        return match.Success ? int.Parse(match.Groups[1].Value) : 0;
     }
 
     private async Task<CodeMetrics> ComputeMetricsAsync(
@@ -181,14 +184,47 @@ public class VerificationPipeline : IVerificationPipeline
             _logger.LogWarning("Code metrics computation failed: {Msg}", ex.Message);
         }
 
-        if (t3Pytest != null && (t3Pytest.Status == "PASS" || t3Pytest.Status == "FAIL"))
+        if (t3Pytest != null)
         {
             var pytestDetails = t3Pytest.Details ?? "";
-            var passMatch = Regex.Match(pytestDetails, @"(\d+)\s+(?:test\(s\) )?passed");
-            var failMatch = Regex.Match(pytestDetails, @"(\d+)\s+(?:test\(s\) )?failed");
-            metrics.PassedTests = passMatch.Success ? int.Parse(passMatch.Groups[1].Value) : 0;
-            metrics.FailedTests = failMatch.Success ? int.Parse(failMatch.Groups[1].Value) : 0;
-            metrics.TotalTests = metrics.PassedTests + metrics.FailedTests;
+            metrics.PytestDurationMs = t3Pytest.DurationMs;
+
+            // Count actual node outcomes. Skipped, xfailed, xpassed, errors and
+            // deselected items remain in the denominator; they cannot inflate pass rate.
+            var outcomeMatches = Regex.Matches(pytestDetails,
+                @"(?im)^\s*.+?::.+?\s+(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)(?:\s+\[[^\]]+\])?\s*$");
+            foreach (Match outcome in outcomeMatches)
+            {
+                switch (outcome.Groups[1].Value.ToUpperInvariant())
+                {
+                    case "PASSED": metrics.PassedTests++; break;
+                    case "FAILED": metrics.FailedTests++; break;
+                    case "ERROR": metrics.ErrorTests++; break;
+                    case "SKIPPED":
+                    case "XFAIL": metrics.SkippedTests++; break;
+                    case "XPASS": metrics.FailedTests++; break;
+                }
+            }
+
+            var collectedMatch = Regex.Match(pytestDetails, @"(?im)^\s*collected\s+(\d+)\s+items?\b");
+            var deselectedMatch = Regex.Match(pytestDetails, @"(?im)(\d+)\s+deselected\b");
+            if (deselectedMatch.Success)
+                metrics.DeselectedTests = int.Parse(deselectedMatch.Groups[1].Value);
+
+            var observedOutcomes = metrics.PassedTests + metrics.FailedTests + metrics.ErrorTests + metrics.SkippedTests;
+            var collected = collectedMatch.Success ? int.Parse(collectedMatch.Groups[1].Value) : 0;
+            metrics.TotalTests = Math.Max(collected, observedOutcomes + metrics.DeselectedTests);
+            if (metrics.TotalTests == 0)
+            {
+                // Compatibility fallback for pytest versions that omit per-item lines.
+                metrics.PassedTests = ReadSummaryCount(pytestDetails, "passed");
+                metrics.FailedTests = ReadSummaryCount(pytestDetails, "failed") + ReadSummaryCount(pytestDetails, "xpassed");
+                metrics.ErrorTests = ReadSummaryCount(pytestDetails, "error");
+                metrics.SkippedTests = ReadSummaryCount(pytestDetails, "skipped") + ReadSummaryCount(pytestDetails, "xfailed");
+                metrics.DeselectedTests = ReadSummaryCount(pytestDetails, "deselected");
+                metrics.TotalTests = metrics.PassedTests + metrics.FailedTests + metrics.ErrorTests + metrics.SkippedTests + metrics.DeselectedTests;
+            }
+
             metrics.PassRate = metrics.TotalTests > 0
                 ? Math.Round((double)metrics.PassedTests / metrics.TotalTests * 100, 1)
                 : 0.0;
