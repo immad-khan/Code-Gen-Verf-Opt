@@ -47,7 +47,10 @@ public class VerificationContext
     }
 
     public async Task<(int exitCode, string stdout, string stderr)> RunCommandAsync(
-        string command, string arguments, int timeoutMs = 30000)
+        string command,
+        string arguments,
+        int timeoutMs = 30000,
+        IReadOnlyDictionary<string, string?>? environment = null)
     {
         var psi = new ProcessStartInfo
         {
@@ -59,6 +62,14 @@ public class VerificationContext
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        if (environment != null)
+        {
+            foreach (var (key, value) in environment)
+            {
+                if (value == null) psi.Environment.Remove(key);
+                else psi.Environment[key] = value;
+            }
+        }
 
         try
         {

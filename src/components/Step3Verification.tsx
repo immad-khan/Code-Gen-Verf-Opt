@@ -2,11 +2,28 @@ import React, { useState } from 'react';
 import { AIResultData, ApiSettings, InterfaceDefinition } from '../types';
 import { VerificationResponse } from '../services/verificationService';
 import { PROVIDERS } from './ApiSettingsModal';
+import { parsePytestCaseLogs } from '../lib/pytestLog';
+import { summarizeVerificationScore } from '../lib/verificationSummary';
 import {
   ArrowLeft, AlertTriangle, Info,
   Terminal, BarChart2, ChevronDown, ChevronUp, Sparkles, CheckCircle2, HelpCircle, RefreshCw, XCircle,
   Sliders
 } from 'lucide-react';
+
+function formatTechniqueDetails(details: string | null | undefined): string {
+  if (!details) return '';
+  try {
+    const parsed: unknown = JSON.parse(details);
+    if (parsed && typeof parsed === 'object') {
+      const pretty = JSON.stringify(parsed, null, 2);
+      const summary = 'summary' in parsed && typeof parsed.summary === 'string' ? `${parsed.summary}\n\n` : '';
+      return `${summary}${pretty}`;
+    }
+  } catch {
+    // Most checks return console text rather than JSON; preserve it verbatim.
+  }
+  return details;
+}
 
 interface Step3VerificationProps {
   result: AIResultData;
@@ -49,6 +66,8 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
   onUpdateSecondaryApiSettings,
 }) => {
   const [showDetailedLogs, setShowDetailedLogs] = useState(false);
+  const [expandedTechniqueId, setExpandedTechniqueId] = useState<number | null>(null);
+  const [expandedTestId, setExpandedTestId] = useState<string | null>(null);
   const [showSecondarySettings, setShowSecondarySettings] = useState(false);
 
   const [secProvider, setSecProvider] = useState<ApiSettings['provider']>(
@@ -103,11 +122,25 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
     warnings: [],
   };
 
-  const totalIndependentWarnings =
+  const fuzzHasAnomaly = fuzzCheck.hasUnexpectedException || fuzzCheck.hasWrongReturnType || fuzzCheck.hasTimeout;
+  const expectedRejectionCount = fuzzCheck.expectedRejections || 0;
+  const fuzzStatus = !fuzzCheck.executed
+    ? 'Not executed'
+    : fuzzHasAnomaly
+      ? 'Anomaly flagged'
+      : expectedRejectionCount > 0
+        ? 'Input rejected'
+        : fuzzCheck.warnings.length > 0
+          ? 'Review notes'
+          : 'Clean';
+
+  const structuredWarningCount =
     (promptCheck.warnings?.length || 0) +
     (fuzzCheck.warnings?.length || 0) +
-    (secondSolCheck.warnings?.length || 0) +
-    (independentChecks?.allWarnings?.length || 0);
+    (secondSolCheck.warnings?.length || 0);
+  // allWarnings is the aggregate of the three arrays, so use it only as a
+  // compatibility fallback instead of double-counting the same warnings.
+  const totalIndependentWarnings = structuredWarningCount || (independentChecks?.allWarnings?.length || 0);
 
   const m = backendVerification?.metrics;
   const hasResult = Boolean(backendVerification);
@@ -121,6 +154,10 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
   const passRate = m?.totalTests ? Math.round(m.passRate) : null;
   const passedTests = m?.passedTests ?? null;
   const totalTests = m?.totalTests ?? null;
+  const verificationScore = summarizeVerificationScore(backendVerification);
+  const score = verificationScore.score;
+  const pytestTechnique = backendVerification?.techniques.find(t => t.id === 3);
+  const pytestCaseLogs = parsePytestCaseLogs(pytestTechnique?.details);
 
   // Helper to explain why any issue is a problem
   const getWhyItIsAnIssue = (msg: string, tech: string) => {
@@ -218,21 +255,21 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
   const typeTechnique = backendVerification?.techniques.find(t => t.id === 5 || t.name.includes('Type'));
   const typeIssues = typeTechnique?.issues || [];
 
-  const scoreColor = passRate == null
-    ? 'text-gray-400'
-    : passRate >= 80
-      ? 'text-emerald-500'
-      : passRate >= 50
-        ? 'text-amber-500'
-        : 'text-red-500';
+  const scoreColor = score == null
+    ? 'text-slate-500'
+    : score === 100 && isFullyVerified
+      ? 'text-emerald-700'
+      : score >= 80
+        ? 'text-amber-800'
+        : 'text-rose-700';
 
-  const arcStroke = passRate == null
-    ? '#4b5563'
-    : passRate >= 80
-      ? '#10b981'
-      : passRate >= 50
-        ? '#f59e0b'
-        : '#ef4444';
+  const arcStroke = score == null
+    ? '#64748b'
+    : score === 100 && isFullyVerified
+      ? '#047857'
+      : score >= 80
+        ? '#92400e'
+        : '#be123c';
 
   return (
     <div className="flex-1 max-w-6xl w-full mx-auto px-4 md:px-8 py-6 flex flex-col gap-6 animate-fade-up">
@@ -322,28 +359,31 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 strokeWidth="12"
                 strokeLinecap="round"
                 strokeDasharray="204"
-                strokeDashoffset={204 - (204 * (passRate ?? 0)) / 100}
+                strokeDashoffset={204 - (204 * (score ?? 0)) / 100}
                 className="transition-all duration-1000 ease-out"
               />
             </svg>
             <div className="absolute bottom-0 flex flex-col items-center">
               <span className={`text-2xl font-extrabold ${scoreColor}`}>
-                {passRate != null ? `${passRate}%` : (isVerifying ? '...' : '--%')}
+                {score != null ? `${score}%` : (isVerifying ? '...' : '--%')}
               </span>
             </div>
           </div>
 
-          <p className="text-xs font-normal">
-            {backendVerification ? (
-              <span className={isFullyVerified ? 'text-emerald-400' : 'text-amber-400'}>
-                {backendVerification.overallVerdict} · {totalTests ? `${passedTests}/${totalTests} tests passed` : 'No measured pytest count'}
-              </span>
-            ) : (
-              <span className="text-[color:var(--color-ink-muted)]">
-                {verificationError ? 'Verification unavailable' : 'Awaiting verification'}
-              </span>
-            )}
-          </p>
+          <div>
+            <p className="text-xs font-semibold">
+              {backendVerification ? (
+                <span className={isFullyVerified ? 'text-emerald-800' : 'text-rose-800'}>
+                  {backendVerification.overallVerdict} · {verificationScore.passed}/{verificationScore.evaluated} checks passed
+                </span>
+              ) : (
+                <span className="text-[color:var(--color-ink-muted)]">
+                  {verificationError ? 'Verification unavailable' : 'Awaiting verification'}
+                </span>
+              )}
+            </p>
+            <p className="mt-1 text-[10px] leading-tight text-[color:var(--color-ink-muted)]">Includes executed independent checks; pytest rate is shown separately.</p>
+          </div>
         </div>
 
         {/* Card 2: Coverage / Tests Statistics */}
@@ -359,15 +399,25 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             </div>
             <div className="text-xs text-[color:var(--color-ink-faint)] mt-0.5">
               {passedTests != null && totalTests != null
-                ? (isFullyVerified
-                    ? `PASSED ${passedTests}/${totalTests} locked tests`
-                    : `${passedTests} of ${totalTests} checks passed`)
+                ? `${passedTests}/${totalTests} pytest tests passed`
                 : (isVerifying ? 'Running test runner...' : 'No test results')}
             </div>
           </div>
 
           <div className="w-full text-[11px] text-[color:var(--color-ink-faint)]">
             {backendVerification ? `${backendVerification.totalDurationMs} ms execution time` : ''}
+            {backendVerification && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDetailedLogs(true);
+                  setExpandedTechniqueId(3);
+                }}
+                className="block mx-auto mt-2 font-semibold text-violet-800 hover:text-violet-950 underline underline-offset-2 cursor-pointer"
+              >
+                View pytest cases and logs
+              </button>
+            )}
           </div>
         </div>
 
@@ -376,7 +426,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
           <div>
             <div className="flex items-center gap-2 mb-3">
               {syntaxIssues.length > 0 ? (
-                <AlertTriangle className="w-4 h-4 text-amber-500 fill-amber-500/20" />
+                <AlertTriangle className="w-4 h-4 text-amber-800 fill-amber-500/20" />
               ) : (
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               )}
@@ -401,7 +451,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             )}
           </div>
           <div className="mt-3 pt-2 border-t border-[color:var(--color-hairline)] text-[10px] text-[color:var(--color-ink-muted)]">
-            <strong className="text-amber-400">Technique 1:</strong> Python AST compilation verification.
+            <strong className="text-amber-800">Technique 1:</strong> Python AST compilation verification.
           </div>
         </div>
 
@@ -479,7 +529,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
         <div className="card p-5 min-h-[160px] flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <AlertTriangle className="w-4 h-4 text-amber-500 fill-amber-500/20" />
+              <AlertTriangle className="w-4 h-4 text-amber-800 fill-amber-500/20" />
               <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">Type Checking (mypy) ({typeIssues.length})</h3>
             </div>
             {typeIssues.length === 0 ? (
@@ -491,7 +541,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
               <div className="space-y-2.5">
                 {typeIssues.slice(0, 4).map((item, idx) => (
                   <div key={idx} className="flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
                     <div>
                       <div className="text-xs font-bold text-[color:var(--color-ink)]">{item.message}</div>
                       {item.file && <div className="text-[11px] text-[color:var(--color-ink-faint)] mt-0.5">{item.file}</div>}
@@ -502,7 +552,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             )}
           </div>
           <div className="mt-3 pt-2 border-t border-[color:var(--color-hairline)] text-[10px] text-[color:var(--color-ink-muted)]">
-            <strong className="text-amber-400">Technique 5:</strong> Static type validation with mypy.
+            <strong className="text-amber-800">Technique 5:</strong> Static type validation with mypy.
           </div>
         </div>
 
@@ -521,7 +571,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
               </h3>
               <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
                 totalIndependentWarnings > 0
-                  ? 'bg-amber-500/10 text-amber-300 border-amber-500/25'
+                  ? 'bg-amber-50 text-amber-900 border-amber-300'
                   : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
               }`}>
                 {totalIndependentWarnings > 0
@@ -552,7 +602,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                   !promptCheck.executed || promptCheck.totalExamples === 0
                     ? 'bg-slate-500/15 text-slate-400 border-slate-500/30'
                     : promptCheck.failedExamples > 0
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    ? 'bg-amber-100 text-amber-900 border-amber-400'
                     : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                 }`}>
                   {!promptCheck.executed || promptCheck.totalExamples === 0
@@ -579,7 +629,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                       className={`p-2.5 rounded-lg border text-xs font-mono space-y-1 ${
                         ex.passed
                           ? 'bg-emerald-500/5 border-emerald-500/20 text-emerald-300'
-                          : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                          : 'bg-amber-50 border-amber-400 text-amber-950'
                       }`}
                     >
                       <div className="flex items-center justify-between text-[11px]">
@@ -589,14 +639,14 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                         <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                           ex.passed
                             ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                            : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            : 'bg-amber-100 text-amber-900 border border-amber-400'
                         }`}>
                           {ex.passed ? '✓ from prompt' : '⚠️ from prompt'}
                         </span>
                       </div>
                       <div className="text-[10px] text-[color:var(--color-ink-muted)] flex items-center justify-between">
                         <span>Exp: <code className="text-blue-300">{ex.expected}</code></span>
-                        <span>Act: <code className={ex.passed ? 'text-emerald-300' : 'text-amber-300 font-bold'}>{ex.actual}</code></span>
+                        <span>Act: <code className={ex.passed ? 'text-emerald-300' : 'text-amber-900 font-bold'}>{ex.actual}</code></span>
                       </div>
                       {ex.error && (
                         <div className="text-[10px] text-red-300 truncate" title={ex.error}>
@@ -610,13 +660,13 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             </div>
 
             {promptCheck.warnings.length > 0 && (
-              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-300 space-y-1">
-                <div className="font-bold flex items-center gap-1.5 text-xs text-amber-400">
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-900 space-y-1">
+                <div className="font-bold flex items-center gap-1.5 text-xs text-amber-800">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   <span>Prompt Example Warnings</span>
                 </div>
                 {promptCheck.warnings.map((w, i) => (
-                  <p key={i} className="text-[10px] leading-tight text-amber-200/90 pl-5">
+                  <p key={i} className="text-[10px] leading-tight text-amber-950 pl-5">
                     {w}
                   </p>
                 ))}
@@ -636,16 +686,14 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 </div>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                   !fuzzCheck.executed
-                    ? 'bg-slate-500/15 text-slate-400 border-slate-500/30'
-                    : (fuzzCheck.hasUnexpectedException || fuzzCheck.hasWrongReturnType || fuzzCheck.hasTimeout || fuzzCheck.warnings.length > 0)
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                    : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    ? 'bg-slate-100 text-slate-800 border-slate-400'
+                    : fuzzHasAnomaly || expectedRejectionCount > 0
+                      ? 'bg-amber-100 text-amber-950 border-amber-500'
+                      : fuzzCheck.warnings.length > 0
+                        ? 'bg-sky-100 text-sky-950 border-sky-400'
+                        : 'bg-emerald-100 text-emerald-900 border-emerald-400'
                 }`}>
-                  {!fuzzCheck.executed
-                    ? 'Not executed'
-                    : (fuzzCheck.hasUnexpectedException || fuzzCheck.hasWrongReturnType || fuzzCheck.hasTimeout || fuzzCheck.warnings.length > 0)
-                    ? 'Anomaly Flagged'
-                    : 'Clean'}
+                  {fuzzStatus}
                 </span>
               </div>
 
@@ -664,41 +712,45 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
 
                 <div className="p-2 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)]">
                   <div className="text-[10px] text-[color:var(--color-ink-muted)]">Return Type</div>
-                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.hasWrongReturnType ? 'text-amber-400' : 'text-emerald-400'}`}>
+                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.hasWrongReturnType ? 'text-amber-800' : 'text-emerald-400'}`}>
                     {fuzzCheck.hasWrongReturnType ? '⚠️ Wrong Type' : '✓ Valid'}
                   </div>
                 </div>
 
                 <div className="p-2 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)]">
                   <div className="text-[10px] text-[color:var(--color-ink-muted)]">Exception Types</div>
-                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.hasUnexpectedException ? 'text-amber-400' : 'text-emerald-400'}`}>
-                    {fuzzCheck.hasUnexpectedException ? '⚠️ Unexpected' : '✓ Expected Only'}
+                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.hasUnexpectedException ? 'text-rose-800' : expectedRejectionCount > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
+                    {fuzzCheck.hasUnexpectedException
+                      ? 'Unexpected exception'
+                      : expectedRejectionCount > 0
+                        ? `${expectedRejectionCount} invalid input(s) rejected`
+                        : 'Expected only'}
                   </div>
                 </div>
 
                 <div className="p-2 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)]">
                   <div className="text-[10px] text-[color:var(--color-ink-muted)]">Timeout (&gt;500ms)</div>
-                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.hasTimeout ? 'text-amber-400' : 'text-emerald-400'}`}>
+                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.hasTimeout ? 'text-amber-800' : 'text-emerald-400'}`}>
                     {fuzzCheck.hasTimeout ? '⚠️ Timeout' : '✓ Clean (<500ms)'}
                   </div>
                 </div>
               </div>
 
               {fuzzCheck.failureDetails && (
-                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 font-mono text-[10px] text-amber-200 overflow-x-auto max-h-24">
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 font-mono text-[10px] text-amber-950 overflow-x-auto max-h-24">
                   {fuzzCheck.failureDetails}
                 </div>
               )}
             </div>
 
             {fuzzCheck.warnings.length > 0 && (
-              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-300 space-y-1">
-                <div className="font-bold flex items-center gap-1.5 text-xs text-amber-400">
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-900 space-y-1">
+                <div className="font-bold flex items-center gap-1.5 text-xs text-amber-800">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   <span>Fuzz Warnings</span>
                 </div>
                 {fuzzCheck.warnings.map((w, i) => (
-                  <p key={i} className="text-[10px] leading-tight text-amber-200/90 pl-5">
+                  <p key={i} className="text-[10px] leading-tight text-amber-950 pl-5">
                     {w}
                   </p>
                 ))}
@@ -720,7 +772,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                   !secondSolCheck.enabled || !secondSolCheck.executed
                     ? 'bg-slate-500/15 text-slate-400 border-slate-500/30'
                     : secondSolCheck.disagreementCount > 0
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    ? 'bg-amber-100 text-amber-900 border-amber-400'
                     : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                 }`}>
                   {!secondSolCheck.enabled || !secondSolCheck.executed
@@ -753,13 +805,13 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                   {secondSolCheck.disagreementCount > 0 ? (
                     <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
                       {secondSolCheck.disagreements.map((d, idx) => (
-                        <div key={idx} className="p-2 rounded bg-amber-500/10 border border-amber-500/25 text-[10px] font-mono space-y-1 text-amber-200">
+                        <div key={idx} className="p-2 rounded bg-amber-50 border border-amber-300 text-[10px] font-mono space-y-1 text-amber-950">
                           <div className="font-bold text-[color:var(--color-ink)] truncate" title={d.input}>
                             Input: {d.input}
                           </div>
                           <div className="flex items-center justify-between text-[10px]">
                             <span className="text-blue-300">Sol 1: {d.solution1Output}</span>
-                            <span className="text-amber-300 font-bold">Sol 2: {d.solution2Output}</span>
+                            <span className="text-amber-900 font-bold">Sol 2: {d.solution2Output}</span>
                           </div>
                         </div>
                       ))}
@@ -872,7 +924,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 allVerificationIssues.length > 0
                   ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
                   : hasSkippedOrError || showNotVerified
-                  ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                  ? 'bg-amber-50 text-amber-800 border-amber-300'
                   : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
               }`}>
                 {allVerificationIssues.length > 0
@@ -893,16 +945,16 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
         {allVerificationIssues.length === 0 ? (
           <div className={`p-5 rounded-xl border flex items-center gap-3 text-xs ${
             hasSkippedOrError || showNotVerified
-              ? 'bg-amber-500/5 border-amber-500/20 text-amber-300'
+              ? 'bg-amber-50 border-amber-300 text-amber-900'
               : 'bg-emerald-500/5 border-emerald-500/20 text-emerald-300'
           }`}>
             {hasSkippedOrError || showNotVerified ? (
-              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+              <AlertTriangle className="w-5 h-5 text-amber-800 shrink-0" />
             ) : (
               <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
             )}
             <div>
-              <div className={`font-semibold ${hasSkippedOrError || showNotVerified ? 'text-amber-200' : 'text-emerald-200'}`}>
+              <div className={`font-semibold ${hasSkippedOrError || showNotVerified ? 'text-amber-950' : 'text-emerald-200'}`}>
                 {hasResult
                   ? hasSkippedOrError
                     ? 'Some Verification Checks Were Skipped or Returned Errors'
@@ -940,7 +992,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                         : issue.severity === 'HIGH'
                         ? 'bg-orange-500/15 text-orange-400 border-orange-500/30'
                         : issue.severity === 'MEDIUM'
-                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                        ? 'bg-amber-100 text-amber-900 border-amber-400'
                         : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
                     }`}>
                       {issue.severity}
@@ -968,8 +1020,8 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 </div>
 
                 {/* WHY IS THIS AN ISSUE Box */}
-                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                     <HelpCircle className="w-3.5 h-3.5" />
                     <span>Why is this an issue?</span>
                   </div>
@@ -1012,22 +1064,84 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
           <div className="p-5 border-t border-[color:var(--color-hairline)] bg-[color:var(--color-surface-1)] space-y-5">
             {backendVerification && (
               <div>
-                <h4 className="text-xs font-bold text-[color:var(--color-ink-muted)] uppercase tracking-wider mb-3">Verification Pipeline Checks</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {backendVerification.techniques.map(t => (
-                    <div key={t.id} className="p-3 card-quiet border border-[color:var(--color-hairline)] rounded-lg flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[color:var(--color-ink)]">{t.name}</span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                        t.status === 'PASS'
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                          : t.status === 'SKIP' || t.status === 'ERROR'
-                          ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                          : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                      }`}>
-                        {t.status}
-                      </span>
-                    </div>
-                  ))}
+                <h4 className="text-xs font-bold text-[color:var(--color-ink-muted)] uppercase tracking-wider mb-1">Verification Pipeline Checks</h4>
+                <p className="text-xs text-[color:var(--color-ink-muted)] mb-3">Select any check to see its result, tool output, and findings. Expand individual pytest items for their logs.</p>
+                <div className="space-y-2">
+                  {backendVerification.techniques.map(t => {
+                    const expanded = expandedTechniqueId === t.id;
+                    const status = t.status.toUpperCase();
+                    const badgeClass = status === 'PASS'
+                      ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                      : status === 'SKIP' || status === 'ERROR'
+                        ? 'bg-amber-100 text-amber-950 border-amber-500'
+                        : 'bg-rose-100 text-rose-900 border-rose-400';
+                    return (
+                      <div key={t.id} className="rounded-lg border border-[color:var(--color-hairline)] bg-white overflow-hidden">
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          aria-controls={`technique-log-${t.id}`}
+                          onClick={() => setExpandedTechniqueId(expanded ? null : t.id)}
+                          className="w-full px-3 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 cursor-pointer"
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-xs font-semibold text-slate-900">{t.name}</span>
+                            <span className="block mt-1 text-[11px] text-slate-600">{t.durationMs} ms · {expanded ? 'Hide details' : 'Click to inspect logs and findings'}</span>
+                          </span>
+                          <span className={`shrink-0 text-[10px] font-bold px-2 py-1 rounded border ${badgeClass}`}>{status}</span>
+                        </button>
+                        {expanded && (
+                          <div id={`technique-log-${t.id}`} className="border-t border-slate-200 p-3 space-y-3 bg-slate-50">
+                            <div>
+                              <div className="text-[11px] font-semibold text-slate-800 mb-1">Result / reason</div>
+                              <pre className="p-3 rounded-lg bg-slate-950 text-slate-100 font-mono text-xs overflow-x-auto max-h-52 whitespace-pre-wrap">{formatTechniqueDetails(t.details) || 'No tool output was returned.'}</pre>
+                            </div>
+                            {t.issues.length > 0 && (
+                              <div className="space-y-2">
+                                <div className="text-[11px] font-semibold text-slate-800">Findings ({t.issues.length})</div>
+                                {t.issues.map((issue, index) => (
+                                  <div key={`${t.id}-${index}`} className="rounded-md border border-rose-300 bg-rose-50 p-2.5 text-xs text-slate-900">
+                                    <div className="font-semibold">{issue.file ? `${issue.file}${issue.line ? `:${issue.line}` : ''} — ` : ''}{issue.message}</div>
+                                    {issue.codeSnippet && <pre className="mt-2 whitespace-pre-wrap font-mono text-[11px] text-slate-800">{issue.codeSnippet}</pre>}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {t.id === 3 && (
+                              <div className="space-y-2">
+                                <div className="text-[11px] font-semibold text-slate-800">Executed pytest items ({pytestCaseLogs.length})</div>
+                                {pytestCaseLogs.length === 0 ? (
+                                  <p className="text-xs text-slate-700">This run did not return verbose per-test names. See the raw pytest output below.</p>
+                                ) : pytestCaseLogs.map((testCase) => {
+                                  const testExpanded = expandedTestId === testCase.nodeId;
+                                  const passed = testCase.outcome === 'PASSED' || testCase.outcome === 'XFAIL';
+                                  const testBadge = passed
+                                    ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                                    : testCase.outcome === 'SKIPPED'
+                                      ? 'bg-amber-100 text-amber-950 border-amber-500'
+                                      : 'bg-rose-100 text-rose-900 border-rose-400';
+                                  return (
+                                    <div key={testCase.nodeId} className="rounded-md border border-slate-200 bg-white overflow-hidden">
+                                      <button
+                                        type="button"
+                                        aria-expanded={testExpanded}
+                                        onClick={() => setExpandedTestId(testExpanded ? null : testCase.nodeId)}
+                                        className="w-full px-3 py-2 flex items-center justify-between gap-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 cursor-pointer"
+                                      >
+                                        <code className="min-w-0 truncate text-xs text-slate-900" title={testCase.nodeId}>{testCase.nodeId}</code>
+                                        <span className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-bold ${testBadge}`}>{testCase.outcome}</span>
+                                      </button>
+                                      {testExpanded && <pre className="border-t border-slate-200 bg-slate-950 p-3 text-xs font-mono text-slate-100 whitespace-pre-wrap overflow-x-auto">{testCase.log}</pre>}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1035,10 +1149,10 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <Terminal className="w-4 h-4 text-[color:var(--color-ink-muted)]" />
-                <h4 className="text-xs font-bold text-[color:var(--color-ink-muted)] uppercase tracking-wider">Pytest Execution Console Output</h4>
+                <h4 className="text-xs font-bold text-[color:var(--color-ink-muted)] uppercase tracking-wider">Full Pytest Runner Output</h4>
               </div>
-              <pre className="p-4 rounded-lg bg-[#0a0b0f] font-mono text-xs text-[color:var(--color-ink-muted)] overflow-x-auto max-h-60 whitespace-pre-wrap border border-[color:var(--color-hairline)]">
-                {backendVerification?.techniques.find(t => t.id === 3)?.details || (verificationError ? `Verification error: ${verificationError}` : 'No execution logs available.')}
+              <pre className="p-4 rounded-lg bg-slate-950 font-mono text-xs text-slate-100 overflow-x-auto max-h-72 whitespace-pre-wrap border border-slate-700">
+                {pytestTechnique?.details || (verificationError ? `Verification error: ${verificationError}` : 'No execution logs available.')}
               </pre>
             </div>
           </div>

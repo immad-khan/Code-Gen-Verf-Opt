@@ -22,7 +22,7 @@ def main():
             if args.task and task not in args.task:
                 continue
             seen.add(task)
-            suite = args.data / 'suites-v1' / (sha256(line.encode()).hexdigest() + '.py')
+            suite = args.data / 'suites-v2' / (sha256(line.encode()).hexdigest() + '.py')
             code = (row['prompt'] if dataset == 'humaneval_plus' else '') + row['canonical_solution']
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

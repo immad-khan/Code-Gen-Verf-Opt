@@ -221,24 +221,27 @@ public class TestGenerationService : ITestGenerationService
 
             var warnings = new List<string>();
             var lines = runRes.Stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var line in lines)
+            var itemOutcomeLines = lines.Where(line => line.Contains("::") &&
+                Regex.IsMatch(line, @"\b(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b", RegexOptions.IgnoreCase)).ToList();
+            foreach (var line in itemOutcomeLines)
             {
-                if (line.Contains("PASSED", StringComparison.OrdinalIgnoreCase) && line.Contains("test_"))
-                {
-                    var testNameMatch = Regex.Match(line, @"::(test_[a-zA-Z0-9_]+)");
-                    if (!testNameMatch.Success)
-                    {
-                        testNameMatch = Regex.Match(line, @"\b(test_[a-zA-Z0-9_]+)\b(?!\.py)");
-                    }
-                    var testName = testNameMatch.Success ? testNameMatch.Groups[1].Value : line.Trim();
-                    warnings.Add($"Warning: Test '{testName}' passed on stub without triggering NotImplementedError.");
-                }
+                var separator = line.IndexOfAny(new[] { ' ', '\t' });
+                var nodeId = (separator >= 0 ? line[..separator] : line).Trim();
+                if (Regex.IsMatch(line, @"\bPASSED\b", RegexOptions.IgnoreCase))
+                    warnings.Add($"Test '{nodeId}' passed against the unimplemented stub; it may not assert the requested behavior.");
+                else if (Regex.IsMatch(line, @"\b(SKIPPED|XFAIL|XPASS|ERROR)\b", RegexOptions.IgnoreCase))
+                    warnings.Add($"Test '{nodeId}' was not verified against the stub ({line.Trim()}).");
             }
+            if (runRes.TimedOut)
+                warnings.Add("The stub validation run timed out; tests were not fully checked.");
+            if (itemOutcomeLines.Count != testCount)
+                warnings.Add($"Expected {testCount} collected pytest item result(s), but observed {itemOutcomeLines.Count}; some tests may not have executed.");
 
             return new ValidateTestsResponse
             {
-                Valid = true,
+                Valid = warnings.Count == 0,
                 TestCount = testCount,
+                Error = warnings.Count == 0 ? null : "Test suite did not pass the safety check. Fix the warnings before locking it.",
                 Warnings = warnings
             };
         }

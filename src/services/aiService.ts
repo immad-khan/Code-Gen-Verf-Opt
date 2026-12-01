@@ -672,13 +672,14 @@ export async function validateTests(
 
 export async function lockTests(
   testCode: string,
-  testCount: number
+  testCount: number,
+  iface: InterfaceDefinition
 ): Promise<{ hash: string; testCount: number; isLocked: boolean; lockedAtUtc: string }> {
   const cleanCode = (testCode || '').replace(/^\uFEFF/, '').trim();
   const res = await fetch(`${backendBaseUrl()}/api/ai/tests/lock`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ testCode: cleanCode, testCount })
+    body: JSON.stringify({ testCode: cleanCode, testCount, interface: iface })
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

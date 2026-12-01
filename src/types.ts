@@ -225,6 +225,7 @@ export interface FuzzCheckResult {
   executed: boolean;
   inputsTried: number;
   hasUnexpectedException: boolean;
+  expectedRejections?: number;
   hasWrongReturnType: boolean;
   hasTimeout: boolean;
   failureDetails?: string;

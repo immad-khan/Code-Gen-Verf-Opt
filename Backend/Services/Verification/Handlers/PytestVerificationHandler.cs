@@ -17,13 +17,32 @@ public class PytestVerificationHandler : VerificationHandlerBase
 
         try
         {
-            // Run pytest directly in isolated sandbox
+            // A trusted runner launched in isolated Python mode prevents candidate files such as
+            // pytest.py, pytest.ini, pyproject.toml, or plugin modules from controlling collection.
+            var configPath = Path.Combine(context.TempDir, ".maci_pytest.ini");
+            var runnerPath = Path.Combine(context.TempDir, ".maci_pytest_runner.py");
+            await File.WriteAllTextAsync(configPath, "[pytest]\npython_files = test_*.py *_test.py\n");
+            await File.WriteAllTextAsync(runnerPath, """
+                import os
+                import sys
+
+                os.environ["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+                os.environ["PYTEST_ADDOPTS"] = ""
+                os.environ["PYTEST_PLUGINS"] = ""
+                import pytest
+
+                config_path, project_dir = sys.argv[1:3]
+                args = ["-c", config_path, "--rootdir=" + project_dir,
+                        "--confcutdir=" + project_dir, "--noconftest", project_dir,
+                        "--tb=short", "-v", "-rP", "--no-header", "--color=no"]
+                raise SystemExit(pytest.main(args))
+                """);
             var (exitCode, stdout, stderr) = await context.RunCommandAsync(
                 context.PythonExecutable,
-                $"-m pytest \"{context.TempDir}\" --tb=short -q --no-header",
+                $"-I \"{runnerPath}\" \"{configPath}\" \"{context.TempDir}\"",
                 20000);
 
-            var output = $"{stdout}\n{stderr}".Trim();
+            var output = $"{stdout}\n{stderr}\n[Maci] Isolated runner used server-controlled pytest configuration; submitted test hooks/configuration are not trusted.".Trim();
             technique.Details = output;
 
             if (exitCode != 0 && output.Contains("No module named pytest"))
@@ -43,26 +62,21 @@ public class PytestVerificationHandler : VerificationHandlerBase
             else if (exitCode == 0)
             {
                 technique.Status = "PASS";
-                var passMatch = Regex.Match(output, @"(\d+)\s+passed");
-                if (Regex.IsMatch(output, @"\d+\s+(?:skipped|xfailed)")) technique.Status = "SKIP";
-                if (passMatch.Success && technique.Status == "PASS")
-                    technique.Details = $"{passMatch.Groups[1].Value} test(s) passed";
+                if (Regex.IsMatch(output, @"\d+\s+(?:skipped|xfailed)", RegexOptions.IgnoreCase))
+                    technique.Status = "SKIP";
             }
             else if (exitCode == 5)
             {
                 technique.Status = "SKIP";
-                technique.Details = "No test functions found in generated code";
+                technique.Details = $"Pytest collected no runnable test items.\n{output}";
             }
             else
             {
                 technique.Status = "FAIL";
-                var failMatch = Regex.Match(output, @"(\d+)\s+failed");
-                var passMatch = Regex.Match(output, @"(\d+)\s+passed");
-                var failed = failMatch.Success ? failMatch.Groups[1].Value : "?";
-                var passed = passMatch.Success ? passMatch.Groups[1].Value : "0";
-                technique.Details = stderr.Contains("timed out", StringComparison.OrdinalIgnoreCase)
-                    ? "The execution of the code has exceeded the time limit (timeout)"
-                    : $"{failed} test(s) failed, {passed} passed";
+                if (stderr.Contains("timed out", StringComparison.OrdinalIgnoreCase))
+                    technique.Details = $"Pytest exceeded the 20 second time limit.\n{output}";
+                else if (string.IsNullOrWhiteSpace(stdout) && string.IsNullOrWhiteSpace(stderr))
+                    technique.Details = $"Pytest exited with code {exitCode} and returned no output.";
 
                 var errorLines = output.Split('\n')
                     .Where(l => l.Contains("FAILED") || l.Contains("ERROR") || l.Contains("assert"))

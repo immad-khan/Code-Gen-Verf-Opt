@@ -111,15 +111,16 @@ public class TestStepPhaseCTests
 
         var res = await service.ValidateTestsAsync(testCode, iface);
 
-        Assert.True(res.Valid);
+        Assert.False(res.Valid);
         Assert.Equal(2, res.TestCount);
         var warning = Assert.Single(res.Warnings);
         Assert.Contains("test_vacuous", warning);
-        Assert.Contains("passed on stub", warning);
+        Assert.Contains("passed against the unimplemented stub", warning);
+        Assert.Contains("Fix the warnings before locking", res.Error);
     }
 
     [Fact]
-    public void AiController_LockTests_ReturnsCanonicalHash()
+    public async Task AiController_LockTests_ReturnsCanonicalHash()
     {
         var llm = new MockLlmClient("");
         var sandbox = new MockSandbox();
@@ -128,15 +129,37 @@ public class TestStepPhaseCTests
         var aiController = new AiController(new AiService(new HttpClient(), Microsoft.Extensions.Options.Options.Create(new LlmClientOptions())), service);
 
         const string code = "def test_x(): assert True";
-        var actionRes = aiController.LockTests(new LockTestsRequest { TestCode = code, TestCount = 1 });
+        var actionRes = await aiController.LockTests(new LockTestsRequest { TestCode = code, TestCount = 999 });
 
         var ok = Assert.IsType<OkObjectResult>(actionRes);
         var lockRes = Assert.IsType<LockTestsResponse>(ok.Value);
         Assert.Equal(TestHashUtility.ComputeHash(code), lockRes.Hash);
-        Assert.Equal(1, lockRes.TestCount);
+        Assert.Equal(1, lockRes.TestCount); // Server uses pytest's collection count, not the submitted value.
 
         // Verify stored in store
         Assert.True(store.TryGet(lockRes.Hash, out _));
+    }
+
+    [Fact]
+    public async Task AiController_LockTests_RejectsSuiteThatPassesAgainstTheStub()
+    {
+        var llm = new MockLlmClient("");
+        var sandbox = new MockSandbox
+        {
+            RunResult = new SandboxRunResult(true, 0, "test_solution.py::test_vacuous PASSED", "", false, TimeSpan.FromMilliseconds(10))
+        };
+        var store = new LockedTestStore();
+        var service = new TestGenerationService(llm, sandbox, store);
+        var controller = new AiController(new AiService(new HttpClient(), Microsoft.Extensions.Options.Options.Create(new LlmClientOptions())), service);
+
+        var result = await controller.LockTests(new LockTestsRequest
+        {
+            TestCode = "def test_vacuous(): assert True",
+            TestCount = 1
+        });
+
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Contains("Test suite did not pass", JsonSerializer.Serialize(badRequest.Value));
     }
 
     private class DummyPipeline : Backend.Services.Verification.Pipeline.IVerificationPipeline
@@ -180,10 +203,12 @@ public class TestStepPhaseCTests
         var heDetail = Assert.IsType<BenchmarkProblemDetail>(heRes.Value);
         Assert.Equal("HumanEval/0", heDetail.ProblemId);
         Assert.False(string.IsNullOrWhiteSpace(heDetail.LockedTestHash));
-        Assert.True(heDetail.TestCount > 0);
-        Assert.Contains("has_close_elements", heDetail.PreviewTests);
-        // Verify locked in store
-        Assert.True(store.TryGet(heDetail.LockedTestHash, out _));
+        Assert.Equal(1006, heDetail.TestCount); // 7 base + 999 Plus inputs, each collected separately.
+        Assert.Contains("expected outputs are kept server-side", heDetail.PreviewTests);
+        Assert.False(heDetail.PreviewTests.Contains("base64", StringComparison.OrdinalIgnoreCase));
+        // The browser receives only summary metadata; the complete suite remains in the server store.
+        Assert.True(store.TryGet(heDetail.LockedTestHash, out var lockedSuite));
+        Assert.Contains("has_close_elements", lockedSuite.TestCode);
 
         // 3. Load APPS+ problem (stdin/stdout)
         var appsRes = Assert.IsType<OkObjectResult>(controller.GetProblem("apps_plus", "apps_plus_0581"));
@@ -191,13 +216,16 @@ public class TestStepPhaseCTests
         Assert.Equal("apps_plus_0581", appsDetail.ProblemId);
         Assert.True(appsDetail.Interface.IsStdinStdout);
         Assert.Equal("read stdin, print stdout", appsDetail.Interface.Signature);
+        Assert.Equal(3, appsDetail.TestCount);
         Assert.False(string.IsNullOrWhiteSpace(appsDetail.LockedTestHash));
 
         var function = Assert.IsType<OkObjectResult>(controller.GetProblem("apps_plus", "apps_plus_5341"));
         var detail = Assert.IsType<BenchmarkProblemDetail>(function.Value);
         Assert.False(detail.Interface.IsStdinStdout);
         Assert.Equal("series_slices", detail.Interface.Name);
-        Assert.Contains("series_slices(*args) == expected", detail.PreviewTests);
+        Assert.Contains("expected outputs are kept server-side", detail.PreviewTests);
+        Assert.True(store.TryGet(detail.LockedTestHash, out var appsSuite));
+        Assert.Contains("series_slices", appsSuite.TestCode);
     }
 
     // --- Mock Helpers ---

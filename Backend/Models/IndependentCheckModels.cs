@@ -65,6 +65,9 @@ public class FuzzCheckResult
     [JsonPropertyName("hasUnexpectedException")]
     public bool HasUnexpectedException { get; set; }
 
+    [JsonPropertyName("expectedRejections")]
+    public int ExpectedRejections { get; set; }
+
     [JsonPropertyName("hasWrongReturnType")]
     public bool HasWrongReturnType { get; set; }
 

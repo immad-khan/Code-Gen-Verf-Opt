@@ -25,6 +25,7 @@ public sealed class LockTestsRequest
 {
     public string TestCode { get; set; } = "";
     public int TestCount { get; set; }
+    public InterfaceDefinition Interface { get; set; } = new();
 }
 
 public sealed class LockTestsResponse

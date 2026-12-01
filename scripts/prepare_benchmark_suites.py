@@ -23,18 +23,23 @@ import zlib
 import hashlib
 import math
 import numpy as np
+import pytest
 from solution import {entry} as candidate
 
 inf, nan = math.inf, math.nan
+CASES = marshal.loads(zlib.decompress(base64.b85decode({cases})))
 
-def test_{entry}():
-    cases = marshal.loads(zlib.decompress(base64.b85decode({cases})))
-    for args, expected, hashed in cases:
-        out = candidate(*args)
-        if hashed:
-            assert isinstance(out, str) and hashlib.sha256(out.encode()).digest() == expected
-            continue
-        {comparison}
+@pytest.mark.parametrize(
+    "args, expected, hashed",
+    CASES,
+    ids=["case-%04d" % i for i in range(len(CASES))],
+)
+def test_{entry}(args, expected, hashed):
+    out = candidate(*args)
+    if hashed:
+        assert isinstance(out, str) and hashlib.sha256(out.encode()).digest() == expected
+        return
+    {comparison}
 '''
 
 
@@ -102,21 +107,32 @@ def apps_suite(row):
     if not inputs or len(inputs) != len(outputs):
         raise ValueError(f"Invalid APPS cases: {row['problem_id']}")
     entry = re.search(r'\bdef (\w+)\s*\(', row['starter_code']).group(1)
+    case_ids = '["case-%04d" % i for i in range(len(CASES))]'
     if isinstance(inputs[0], list):
         cases = [([literal(arg) for arg in args], literal(expected[0])) for args, expected in zip(inputs, outputs, strict=True)]
-        return f'from solution import {entry}\n\ndef test_{entry}():\n    for args, expected in {cases!r}:\n        assert {entry}(*args) == expected\n'
+        return f'''import pytest
+from solution import {entry}
+
+CASES = {cases!r}
+@pytest.mark.parametrize("args, expected", CASES, ids={case_ids})
+def test_{entry}(args, expected):
+    assert {entry}(*args) == expected
+'''
     # A fresh interpreter per case supports both top-level scripts and the dataset's named zero-argument wrappers.
     driver = f"import solution; fn = getattr(solution, '{entry}', None) or getattr(solution, 'main'); fn()"
-    return f'''import subprocess
+    cases = list(zip(inputs, outputs, strict=True))
+    return f'''import pytest
+import subprocess
 import sys
 
-def test_stdio():
-    for stdin, expected in {list(zip(inputs, outputs))!r}:
-        run = subprocess.run([sys.executable, '-B', 'solution.py'], input=stdin, text=True, capture_output=True)
-        if run.returncode == 0 and not run.stdout and expected.strip():
-            run = subprocess.run([sys.executable, '-B', '-c', {driver!r}], input=stdin, text=True, capture_output=True)
-        assert run.returncode == 0, run.stderr
-        assert run.stdout.strip() == expected.strip()
+CASES = {cases!r}
+@pytest.mark.parametrize("stdin, expected", CASES, ids={case_ids})
+def test_stdio(stdin, expected):
+    run = subprocess.run([sys.executable, '-B', 'solution.py'], input=stdin, text=True, capture_output=True)
+    if run.returncode == 0 and not run.stdout and expected.strip():
+        run = subprocess.run([sys.executable, '-B', '-c', {driver!r}], input=stdin, text=True, capture_output=True)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.strip() == expected.strip()
 '''
 
 
@@ -201,7 +217,7 @@ def main(argv=None):
     datasets = ('humaneval_plus', 'mbpp_plus', 'apps_plus_selected')
     parser.add_argument('--dataset', choices=datasets, action='append')
     args = parser.parse_args(argv)
-    out = args.data / 'suites-v1'
+    out = args.data / 'suites-v2'
     out.mkdir(exist_ok=True)
     raw_paths = {(args.data / f'{name}.jsonl').resolve() for name in datasets}
     if args.tasks_out and args.tasks_out.resolve() in raw_paths:
