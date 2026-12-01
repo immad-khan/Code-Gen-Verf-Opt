@@ -50,7 +50,7 @@ public class IndependentChecksTests
             Signature = "def multiply(a: int, b: int) -> int:"
         };
 
-        var result = await _service.ExecuteAsync(files, prompt, iface, secondaryApiSettings: null);
+        var result = await _service.ExecuteAsync(files, prompt, iface);
 
         Assert.True(result.PromptExamples.Executed, string.Join("; ", result.AllWarnings));
         Assert.Equal(3, result.PromptExamples.TotalExamples);
@@ -84,7 +84,7 @@ public class IndependentChecksTests
             Signature = "def multiply(a: int, b: int) -> int:"
         };
 
-        var result = await _service.ExecuteAsync(files, prompt, iface, secondaryApiSettings: null);
+        var result = await _service.ExecuteAsync(files, prompt, iface);
 
         Assert.True(result.PromptExamples.Executed, string.Join("; ", result.AllWarnings));
         Assert.Equal(1, result.PromptExamples.TotalExamples);
@@ -114,7 +114,7 @@ public class IndependentChecksTests
             Signature = "def divide(a: int, b: int) -> float:"
         };
 
-        var result = await _service.ExecuteAsync(files, prompt, iface, secondaryApiSettings: null);
+        var result = await _service.ExecuteAsync(files, prompt, iface);
 
         Assert.True(result.FuzzCheck.Executed);
         Assert.True(result.FuzzCheck.InputsTried > 0);
@@ -143,11 +143,11 @@ public class IndependentChecksTests
             Signature = "def get_len(s: str) -> int:"
         };
 
-        var result = await _service.ExecuteAsync(files, prompt, iface, secondaryApiSettings: null);
+        var result = await _service.ExecuteAsync(files, prompt, iface);
 
         Assert.True(result.FuzzCheck.Executed);
         Assert.True(result.FuzzCheck.InputsTried > 0);
         Assert.True(result.FuzzCheck.HasWrongReturnType);
-        Assert.Contains(result.FuzzCheck.Warnings, w => w.Contains("expected return type 'int'"));
+        Assert.Contains(result.FuzzCheck.Warnings, w => w.Contains("declared int"));
     }
 }

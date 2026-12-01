@@ -4,6 +4,7 @@ import { generateCodeFromBackend } from './services/aiService';
 import { analyzePythonCode } from './analyzer';
 import { runBackendVerification, VerificationResponse } from './services/verificationService';
 import { runBackendOptimization, runCompareOptimization } from './services/optimizationService';
+import { appendRepairIteration } from './lib/repairIterations';
 import { Header } from './components/Header';
 import { PipelineNav } from './components/PipelineNav';
 import { Step1Input } from './components/Step1Input';
@@ -194,14 +195,6 @@ export function App() {
   const [resultData, setResultData] = useState<AIResultData>(createInitialResultData());
   const [hasGeneratedResult, setHasGeneratedResult] = useState(false);
   const [apiSettings, setApiSettings] = useState<ApiSettings>(loadSettings);
-  const [secondaryApiSettings, setSecondaryApiSettings] = useState<ApiSettings | null>(() => {
-    try {
-      const saved = localStorage.getItem('maci_secondary_api_settings');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
   const [backendVerification, setBackendVerification] = useState<VerificationResponse | null>(null);
   const [verificationError, setVerificationError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -390,8 +383,7 @@ export function App() {
         codeFiles,
         lockedTestSuite?.hash,
         prompt,
-        confirmedInterface || undefined,
-        secondaryApiSettings
+        confirmedInterface || undefined
       )
         .then(verification => {
           if (version !== runVersion.current) return;
@@ -416,20 +408,18 @@ export function App() {
     }
   };
 
-  const handleRetryVerification = async (overrideSecondarySettings?: ApiSettings | null) => {
+  const handleRetryVerification = async () => {
     if (!resultData?.generatedCode || resultData.generatedCode.length === 0) return;
     const version = runVersion.current;
     setIsVerifying(true);
     setBackendVerification(null);
     setVerificationError(null);
-    const secSettings = overrideSecondarySettings !== undefined ? overrideSecondarySettings : secondaryApiSettings;
     try {
       const verification = await runBackendVerification(
         resultData.generatedCode,
         lockedTestSuite?.hash,
         prompt,
-        confirmedInterface || undefined,
-        secSettings
+        confirmedInterface || undefined
       );
       if (version !== runVersion.current) return;
       setBackendVerification(verification);
@@ -446,12 +436,13 @@ export function App() {
 
   const handleRunOptimization = async (
     mode: 'dou' | 'improved' | 'compare' = 'dou',
-    sources?: ImprovedRepairSources
+    sources?: ImprovedRepairSources,
+    continuation?: { iteration: 2; files: GeneratedCodeFile[] }
   ) => {
     if (!resultData?.generatedCode || resultData.generatedCode.length === 0) return;
     const version = runVersion.current;
     setRepairError(null);
-    setOptimizationResult(null);
+    if (!continuation) setOptimizationResult(null);
     setCompareResult(null);
     setIsOptimizing(true);
     try {
@@ -470,16 +461,18 @@ export function App() {
       } else {
         setCompareResult(null);
         const res = await runBackendOptimization({
-          files: resultData.generatedCode,
+          files: continuation?.files || resultData.generatedCode,
           originalPrompt: prompt,
           apiSettings: generationSettings || apiSettings,
-          maxIterations: 2,
+          maxIterations: 1,
           lockedTestHash: lockedTestSuite?.hash,
           mode,
           improvedSources: sources,
         });
         if (version !== runVersion.current) return;
-        setOptimizationResult(res);
+        setOptimizationResult(continuation && optimizationResult
+          ? appendRepairIteration(optimizationResult, res)
+          : res);
       }
     } catch (err) {
       if (version !== runVersion.current) return;
@@ -674,17 +667,7 @@ export function App() {
             verificationError={verificationError}
             isVerifying={isVerifying}
             onRetryVerification={handleRetryVerification}
-            apiSettings={apiSettings}
             prompt={prompt}
-            interfaceDef={confirmedInterface || undefined}
-            secondaryApiSettings={secondaryApiSettings}
-            onUpdateSecondaryApiSettings={(s) => {
-              setSecondaryApiSettings(s);
-              try {
-                if (s) localStorage.setItem('maci_secondary_api_settings', JSON.stringify(s));
-                else localStorage.removeItem('maci_secondary_api_settings');
-              } catch {}
-            }}
           />
         )}
 
@@ -703,6 +686,7 @@ export function App() {
             title="Repair & Comparison Pipeline"
             stepBadge="Step 6 · Automated Synthesis Repair"
             apiSettings={generationSettings || apiSettings}
+            originalPrompt={prompt}
           />
         )}
       </main>

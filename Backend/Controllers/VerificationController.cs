@@ -34,13 +34,13 @@ public class VerificationController : ControllerBase
 
         var result = await _verificationService.VerifyAsync(request.Files);
 
-        // Run 3 independent checks as advisory warnings (never alters locked tests or verdict)
+        // Run the prompt-example and fuzz checks as advisory warnings; neither alters locked tests or verdict.
         if (_independentChecksService != null)
         {
             try
             {
                 result.IndependentChecks = await _independentChecksService.ExecuteAsync(
-                    request.Files, request.Prompt, request.Interface, request.SecondaryApiSettings);
+                    request.Files, request.Prompt, request.Interface);
             }
             catch (Exception ex)
             {

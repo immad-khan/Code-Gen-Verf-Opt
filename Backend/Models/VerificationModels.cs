@@ -28,9 +28,6 @@ public class VerifyRequest
 
     [JsonPropertyName("interface")]
     public InterfaceDefinition? Interface { get; set; }
-
-    [JsonPropertyName("secondaryApiSettings")]
-    public ApiSettings? SecondaryApiSettings { get; set; }
 }
 
 /// <summary>Technique IDs and status values shared by the verifier and the web API.</summary>

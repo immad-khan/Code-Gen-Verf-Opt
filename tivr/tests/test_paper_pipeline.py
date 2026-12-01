@@ -32,26 +32,42 @@ def test_mock_run_and_paired_ablation(tmp_path):
     assert manifests[0]['repair_sample']['task_ids'] == manifests[1]['repair_sample']['task_ids'] == ['example']
 
 
+def write_project(tmp_path, suite, code):
+    (tmp_path / 'test_solution.py').write_text(suite)
+    (tmp_path / 'solution.py').write_text(code)
+
+
 def exercise(tmp_path, suite, code):
-    (tmp_path/'test_solution.py').write_text(suite)
-    (tmp_path/'solution.py').write_text(code)
-    # Run generated suites through pytest so parametrized cases are expanded.
-    return subprocess.run([sys.executable, '-B', '-m', 'pytest', '-q', 'test_solution.py'], cwd=tmp_path).returncode
+    write_project(tmp_path, suite, code)
+    return subprocess.run(
+        [sys.executable, '-B', '-m', 'pytest', '-p', 'no:cacheprovider', '-q', 'test_solution.py'],
+        cwd=tmp_path, capture_output=True, text=True).returncode
+
+
+def collected_items(tmp_path, suite, code):
+    write_project(tmp_path, suite, code)
+    result = subprocess.run(
+        [sys.executable, '-B', '-m', 'pytest', '-p', 'no:cacheprovider', '--collect-only', '-q', 'test_solution.py'],
+        cwd=tmp_path, capture_output=True, text=True, check=True)
+    return result.stdout
 
 
 def test_apps_function_and_stdio(tmp_path):
     for stdin in (False, True):
-        record = dict(starter_code='def f(x):', inputs=['5\n'] if stdin else [[5]], outputs=['6\n'] if stdin else [[6]])
+        record = dict(starter_code='def f(x):', inputs=['5\n', '7\n'] if stdin else [[5], [7]], outputs=['6\n', '8\n'] if stdin else [[6], [8]])
         suite = apps_suite(record)
         code = 'def f(): print(int(input())+1)' if stdin else 'def f(x): return x+1'
+        collected = collected_items(tmp_path, suite, code)
+        assert 'case-0000' in collected and 'case-0001' in collected
         assert exercise(tmp_path, suite, code) == 0
         assert exercise(tmp_path, suite, code.replace('+1', '+2')) != 0
 
 
-def test_plus_only_failure(tmp_path):
-    pytest.importorskip('evalplus.data.mbpp')  # optional offline preparation dependency
+def test_plus_oracle_has_one_pytest_item_per_input(tmp_path):
     record = dict(task_id='HumanEval/fixture', entry_point='f', prompt='def f(x):\n', canonical_solution='    return x',
                   base_input=[[1]], plus_input=[[2]], atol=0)
     suite = plus_suite(record, 'humaneval_plus')
+    collected = collected_items(tmp_path, suite, 'def f(x): return x')
+    assert 'case-0000' in collected and 'case-0001' in collected
     assert exercise(tmp_path, suite, 'def f(x): return x') == 0
     assert exercise(tmp_path, suite, 'def f(x): return 1') != 0

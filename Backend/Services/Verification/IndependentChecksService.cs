@@ -18,31 +18,26 @@ public interface IIndependentChecksService
         List<GeneratedCodeFile> files,
         string? prompt,
         InterfaceDefinition? iface,
-        ApiSettings? secondaryApiSettings,
         CancellationToken ct = default);
 }
 
 public class IndependentChecksService : IIndependentChecksService
 {
     private readonly PythonToolHealthService _toolHealth;
-    private readonly ILlmClient? _llmClient;
     private readonly ILogger<IndependentChecksService> _logger;
 
     public IndependentChecksService(
         PythonToolHealthService toolHealth,
-        ILogger<IndependentChecksService> logger,
-        ILlmClient? llmClient = null)
+        ILogger<IndependentChecksService> logger)
     {
         _toolHealth = toolHealth;
         _logger = logger;
-        _llmClient = llmClient;
     }
 
     public async Task<IndependentChecksResult> ExecuteAsync(
         List<GeneratedCodeFile> files,
         string? prompt,
         InterfaceDefinition? iface,
-        ApiSettings? secondaryApiSettings,
         CancellationToken ct = default)
     {
         var result = new IndependentChecksResult();
@@ -57,50 +52,7 @@ public class IndependentChecksService : IIndependentChecksService
             return result;
         }
 
-        string? solution2Code = null;
-        string? secondaryModelName = null;
-
-        // 2. If secondary model setting is configured, generate second solution for differential testing
-        if (secondaryApiSettings != null &&
-            !string.IsNullOrWhiteSpace(secondaryApiSettings.ApiKey) &&
-            !string.IsNullOrWhiteSpace(prompt) &&
-            _llmClient != null)
-        {
-            try
-            {
-                secondaryModelName = $"{secondaryApiSettings.Provider} ({secondaryApiSettings.Model ?? "default"})";
-                _logger.LogInformation("[IndependentChecksService] Generating 2nd solution using secondary model: {Model}", secondaryModelName);
-
-                var promptWithIface = new StringBuilder();
-                promptWithIface.AppendLine("TASK:");
-                promptWithIface.AppendLine(prompt);
-                if (iface != null && !string.IsNullOrWhiteSpace(iface.Signature))
-                {
-                    promptWithIface.AppendLine();
-                    promptWithIface.AppendLine($"TARGET INTERFACE: {iface.Signature}");
-                }
-
-                var rawSol2 = await _llmClient.CompleteTextAsync(
-                    promptWithIface.ToString(),
-                    AiService.GenerationSystemPrompt,
-                    secondaryApiSettings,
-                    0.2,
-                    ct);
-
-                var parsedBlocks = FencedCodeBlockParser.ParseBlocks(rawSol2);
-                if (parsedBlocks.Count > 0)
-                {
-                    solution2Code = parsedBlocks[0].Content;
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "[IndependentChecksService] Failed to generate 2nd solution with secondary model.");
-                result.SecondSolution.Warnings.Add($"Failed to query secondary model: {ex.Message}");
-            }
-        }
-
-        // 3. Resolve Python executable and script path
+        // 2. Resolve Python executable and script path
         var pythonPath = await _toolHealth.ResolvePythonPathAsync();
         var scriptPath = ResolveScriptPath();
 
@@ -110,15 +62,13 @@ public class IndependentChecksService : IIndependentChecksService
             return result;
         }
 
-        // 4. Prepare JSON input configuration
+        // 3. Prepare JSON input configuration
         var configObj = new Dictionary<string, object?>
         {
             ["prompt"] = prompt ?? "",
             ["solutionCode"] = solFile.Content,
-            ["solution2Code"] = solution2Code,
             ["signature"] = iface?.Signature,
-            ["funcName"] = iface?.Name ?? "solution",
-            ["secondaryModel"] = secondaryModelName ?? "Secondary Model"
+            ["funcName"] = iface?.Name ?? "solution"
         };
 
         var tempConfigFile = Path.GetTempFileName();
@@ -180,8 +130,10 @@ public class IndependentChecksService : IIndependentChecksService
             }
             else
             {
-                try { proc.Kill(); } catch { }
-                result.FuzzCheck.Warnings.Add("[fuzz check] Fuzzing timed out after 25s.");
+                try { proc.Kill(true); } catch { }
+                result.FuzzCheck.TimedOut = true;
+                result.FuzzCheck.HasTimeout = true;
+                result.FuzzCheck.Warnings.Add("[fuzz check] The advisory process exceeded its 25-second wall-clock limit; results are incomplete.");
             }
         }
         catch (Exception ex)

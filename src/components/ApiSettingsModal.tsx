@@ -11,18 +11,6 @@ export interface ApiSettingsModalProps {
   onSave: (s: ApiSettings) => void;
 }
 
-// Kept for the secondary verification settings panel, which still supports
-// provider-specific fallback credentials. The primary settings dialog below
-// intentionally does not expose this provider list.
-export const PROVIDERS: Array<{ id: ApiSettings['provider']; name: string; models: string[]; envVar: string; baseUrl: string }> = [
-  { id: 'openrouter', name: 'OpenRouter', models: ['deepseek/deepseek-r1'], envVar: 'OPENROUTER_API_KEY', baseUrl: 'https://openrouter.ai/api/v1' },
-  { id: 'deepseek', name: 'DeepSeek', models: ['deepseek-chat'], envVar: 'DEEPSEEK_API_KEY', baseUrl: 'https://api.deepseek.com' },
-  { id: 'openai', name: 'OpenAI', models: ['gpt-4o-mini'], envVar: 'OPENAI_API_KEY', baseUrl: 'https://api.openai.com/v1' },
-  { id: 'anthropic', name: 'Anthropic', models: ['claude-3-5-sonnet-latest'], envVar: 'ANTHROPIC_API_KEY', baseUrl: 'https://api.anthropic.com/v1' },
-  { id: 'gemini', name: 'Google Gemini', models: ['gemini-1.5-flash'], envVar: 'GEMINI_API_KEY', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' },
-  { id: 'groq', name: 'Groq', models: ['llama-3.1-8b-instant'], envVar: 'GROQ_API_KEY', baseUrl: 'https://api.groq.com/openai/v1' },
-];
-
 const newCredential = (apiKey = '', model = ''): ApiCredential => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, apiKey, model });
 const credentialsFromSettings = (settings: ApiSettings): ApiCredential[] => {
   const saved = settings.credentials?.filter(c => c && typeof c.apiKey === 'string' && typeof c.model === 'string') ?? [];

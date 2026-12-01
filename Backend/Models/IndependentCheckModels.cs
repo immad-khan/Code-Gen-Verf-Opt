@@ -56,76 +56,31 @@ public class PromptExamplesCheckResult
 /// </summary>
 public class FuzzCheckResult
 {
-    [JsonPropertyName("executed")]
-    public bool Executed { get; set; }
-
-    [JsonPropertyName("inputsTried")]
-    public int InputsTried { get; set; }
-
-    [JsonPropertyName("hasUnexpectedException")]
-    public bool HasUnexpectedException { get; set; }
-
-    [JsonPropertyName("expectedRejections")]
-    public int ExpectedRejections { get; set; }
-
-    [JsonPropertyName("hasWrongReturnType")]
-    public bool HasWrongReturnType { get; set; }
-
-    [JsonPropertyName("hasTimeout")]
-    public bool HasTimeout { get; set; }
-
-    [JsonPropertyName("failureDetails")]
-    public string? FailureDetails { get; set; }
-
-    [JsonPropertyName("warnings")]
-    public List<string> Warnings { get; set; } = new();
+    [JsonPropertyName("executed")] public bool Executed { get; set; }
+    [JsonPropertyName("inputsTried")] public int InputsTried { get; set; }
+    [JsonPropertyName("successfulCalls")] public int SuccessfulCalls { get; set; }
+    [JsonPropertyName("hasUnexpectedException")] public bool HasUnexpectedException { get; set; }
+    [JsonPropertyName("expectedRejections")] public int ExpectedRejections { get; set; }
+    [JsonPropertyName("expectedExceptionCount")] public int ExpectedExceptionCount { get; set; }
+    [JsonPropertyName("expectedExceptions")] public List<string> ExpectedExceptions { get; set; } = new();
+    [JsonPropertyName("unexpectedExceptionCount")] public int UnexpectedExceptionCount { get; set; }
+    [JsonPropertyName("unexpectedExceptions")] public List<string> UnexpectedExceptions { get; set; } = new();
+    [JsonPropertyName("hasWrongReturnType")] public bool HasWrongReturnType { get; set; }
+    [JsonPropertyName("wrongReturnTypeCount")] public int WrongReturnTypeCount { get; set; }
+    [JsonPropertyName("returnTypeChecked")] public bool ReturnTypeChecked { get; set; }
+    [JsonPropertyName("expectedReturnType")] public string? ExpectedReturnType { get; set; }
+    [JsonPropertyName("observedReturnTypes")] public List<string> ObservedReturnTypes { get; set; } = new();
+    [JsonPropertyName("slowCallCount")] public int SlowCallCount { get; set; }
+    [JsonPropertyName("durationThresholdMs")] public int DurationThresholdMs { get; set; }
+    [JsonPropertyName("maxDurationMs")] public double? MaxDurationMs { get; set; }
+    [JsonPropertyName("hasTimeout")] public bool HasTimeout { get; set; }
+    [JsonPropertyName("timedOut")] public bool TimedOut { get; set; }
+    [JsonPropertyName("harnessError")] public string? HarnessError { get; set; }
+    [JsonPropertyName("failureDetails")] public string? FailureDetails { get; set; }
+    [JsonPropertyName("warnings")] public List<string> Warnings { get; set; } = new();
 }
 
-/// <summary>
-/// Disagreement item between solution 1 and solution 2.
-/// </summary>
-public class DisagreementDetail
-{
-    [JsonPropertyName("input")]
-    public string Input { get; set; } = "";
-
-    [JsonPropertyName("solution1Output")]
-    public string Solution1Output { get; set; } = "";
-
-    [JsonPropertyName("solution2Output")]
-    public string Solution2Output { get; set; } = "";
-}
-
-/// <summary>
-/// Check 3: Optional Second Solution (Differential Testing / Disagreements).
-/// </summary>
-public class SecondSolutionCheckResult
-{
-    [JsonPropertyName("enabled")]
-    public bool Enabled { get; set; }
-
-    [JsonPropertyName("executed")]
-    public bool Executed { get; set; }
-
-    [JsonPropertyName("secondaryModel")]
-    public string? SecondaryModel { get; set; }
-
-    [JsonPropertyName("totalInputsTested")]
-    public int TotalInputsTested { get; set; }
-
-    [JsonPropertyName("disagreementCount")]
-    public int DisagreementCount { get; set; }
-
-    [JsonPropertyName("disagreements")]
-    public List<DisagreementDetail> Disagreements { get; set; } = new();
-
-    [JsonPropertyName("warnings")]
-    public List<string> Warnings { get; set; } = new();
-}
-
-/// <summary>
-/// Container for all 3 Independent Checks (shown as warnings, never proof, never altering locked tests or verdict).
-/// </summary>
+/// <summary>Two non-gating advisory checks; neither changes the pytest verdict.</summary>
 public class IndependentChecksResult
 {
     [JsonPropertyName("promptExamples")]
@@ -133,9 +88,6 @@ public class IndependentChecksResult
 
     [JsonPropertyName("fuzzCheck")]
     public FuzzCheckResult FuzzCheck { get; set; } = new();
-
-    [JsonPropertyName("secondSolution")]
-    public SecondSolutionCheckResult SecondSolution { get; set; } = new();
 
     [JsonPropertyName("allWarnings")]
     public List<string> AllWarnings { get; set; } = new();

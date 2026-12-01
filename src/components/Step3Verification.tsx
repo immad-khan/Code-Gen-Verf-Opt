@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { AIResultData, ApiSettings, InterfaceDefinition } from '../types';
+import { AIResultData } from '../types';
 import { VerificationResponse } from '../services/verificationService';
-import { PROVIDERS } from './ApiSettingsModal';
 import { parsePytestCaseLogs } from '../lib/pytestLog';
 import { summarizeVerificationScore } from '../lib/verificationSummary';
 import {
@@ -35,16 +34,12 @@ interface Step3VerificationProps {
   backendVerification: VerificationResponse | null;
   verificationError?: string | null;
   isVerifying: boolean;
-  onRetryVerification?: (overrideSecondarySettings?: ApiSettings | null) => void;
+  onRetryVerification?: () => void;
   title?: string;
   stepBadge?: string;
   backButtonLabel?: string;
   nextButtonLabel?: string;
-  apiSettings?: ApiSettings;
   prompt?: string;
-  interfaceDef?: InterfaceDefinition;
-  secondaryApiSettings?: ApiSettings | null;
-  onUpdateSecondaryApiSettings?: (settings: ApiSettings | null) => void;
 }
 
 export const Step3Verification: React.FC<Step3VerificationProps> = ({
@@ -59,40 +54,12 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
   stepBadge,
   backButtonLabel = 'Back to code',
   nextButtonLabel = 'Proceed to Optimization →',
-  apiSettings,
-  prompt: _prompt,
-  interfaceDef: _interfaceDef,
-  secondaryApiSettings,
-  onUpdateSecondaryApiSettings,
+  prompt,
 }) => {
   const [showDetailedLogs, setShowDetailedLogs] = useState(false);
+  const [showPytestDetails, setShowPytestDetails] = useState(false);
   const [expandedTechniqueId, setExpandedTechniqueId] = useState<number | null>(null);
   const [expandedTestId, setExpandedTestId] = useState<string | null>(null);
-  const [showSecondarySettings, setShowSecondarySettings] = useState(false);
-
-  const [secProvider, setSecProvider] = useState<ApiSettings['provider']>(
-    secondaryApiSettings?.provider || (apiSettings?.provider === 'groq' ? 'openrouter' : 'groq')
-  );
-  const [secModel, setSecModel] = useState<string>(
-    secondaryApiSettings?.model || ''
-  );
-  const [secApiKey, setSecApiKey] = useState<string>(
-    secondaryApiSettings?.apiKey || ''
-  );
-
-  const handleRunDifferentialCheck = () => {
-    const secSettings: ApiSettings = {
-      provider: secProvider,
-      model: secModel.trim() || 'default',
-      apiKey: secApiKey.trim() || (secProvider === apiSettings?.provider ? (apiSettings?.apiKey || '') : ''),
-    };
-    if (onUpdateSecondaryApiSettings) {
-      onUpdateSecondaryApiSettings(secSettings);
-    }
-    if (onRetryVerification) {
-      onRetryVerification(secSettings);
-    }
-  };
 
   const independentChecks = backendVerification?.independentChecks;
   const promptCheck = independentChecks?.promptExamples || {
@@ -106,39 +73,47 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
   const fuzzCheck = independentChecks?.fuzzCheck || {
     executed: false,
     inputsTried: 0,
+    successfulCalls: 0,
     hasUnexpectedException: false,
+    expectedRejections: 0,
+    expectedExceptionCount: 0,
+    expectedExceptions: [],
+    unexpectedExceptionCount: 0,
+    unexpectedExceptions: [],
     hasWrongReturnType: false,
+    wrongReturnTypeCount: 0,
+    returnTypeChecked: false,
+    expectedReturnType: null,
+    observedReturnTypes: [],
+    slowCallCount: 0,
+    durationThresholdMs: 1000,
+    maxDurationMs: null,
     hasTimeout: false,
+    timedOut: false,
+    harnessError: null,
     failureDetails: undefined,
     warnings: [],
   };
-  const secondSolCheck = independentChecks?.secondSolution || {
-    enabled: Boolean(secondaryApiSettings),
-    executed: false,
-    secondaryModel: secondaryApiSettings?.model,
-    totalInputsTested: 0,
-    disagreementCount: 0,
-    disagreements: [],
-    warnings: [],
-  };
 
-  const fuzzHasAnomaly = fuzzCheck.hasUnexpectedException || fuzzCheck.hasWrongReturnType || fuzzCheck.hasTimeout;
-  const expectedRejectionCount = fuzzCheck.expectedRejections || 0;
-  const fuzzStatus = !fuzzCheck.executed
-    ? 'Not executed'
-    : fuzzHasAnomaly
-      ? 'Anomaly flagged'
-      : expectedRejectionCount > 0
-        ? 'Input rejected'
+
+  const fuzzHasAnomaly = fuzzCheck.hasUnexpectedException || fuzzCheck.hasWrongReturnType || fuzzCheck.hasTimeout || fuzzCheck.timedOut || fuzzCheck.slowCallCount > 0;
+  const expectedExceptionCount = fuzzCheck.expectedExceptionCount ?? fuzzCheck.expectedExceptions?.length ?? fuzzCheck.expectedRejections ?? 0;
+  const fuzzStatus = fuzzCheck.timedOut || fuzzCheck.hasTimeout
+    ? 'Timed out · incomplete'
+    : !fuzzCheck.executed
+      ? 'Not run'
+      : fuzzHasAnomaly
+        ? 'Review measured findings'
         : fuzzCheck.warnings.length > 0
-          ? 'Review notes'
-          : 'Clean';
+          ? 'Partial · review notes'
+          : expectedExceptionCount > 0
+            ? 'Completed · expected exceptions observed'
+            : 'Completed';
 
   const structuredWarningCount =
     (promptCheck.warnings?.length || 0) +
-    (fuzzCheck.warnings?.length || 0) +
-    (secondSolCheck.warnings?.length || 0);
-  // allWarnings is the aggregate of the three arrays, so use it only as a
+    (fuzzCheck.warnings?.length || 0);
+  // allWarnings is the aggregate of the two arrays, so use it only as a
   // compatibility fallback instead of double-counting the same warnings.
   const totalIndependentWarnings = structuredWarningCount || (independentChecks?.allWarnings?.length || 0);
 
@@ -341,7 +316,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
         
         {/* Card 1: Verification Score */}
         <div className="card p-5 flex flex-col items-center justify-between text-center min-h-[220px]">
-          <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">Verification Score</h3>
+          <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">Pipeline Checks</h3>
           
           <div className="relative flex flex-col items-center justify-center my-2">
             <svg className="w-36 h-20 overflow-visible" viewBox="0 0 160 90">
@@ -365,7 +340,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             </svg>
             <div className="absolute bottom-0 flex flex-col items-center">
               <span className={`text-2xl font-extrabold ${scoreColor}`}>
-                {score != null ? `${score}%` : (isVerifying ? '...' : '--%')}
+                {backendVerification ? `${verificationScore.passed}/${verificationScore.evaluated}` : (isVerifying ? '...' : '—')}
               </span>
             </div>
           </div>
@@ -374,7 +349,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             <p className="text-xs font-semibold">
               {backendVerification ? (
                 <span className={isFullyVerified ? 'text-emerald-800' : 'text-rose-800'}>
-                  {backendVerification.overallVerdict} · {verificationScore.passed}/{verificationScore.evaluated} checks passed
+                  {backendVerification.overallVerdict} · {verificationScore.passed}/{verificationScore.evaluated} pipeline checks PASS
                 </span>
               ) : (
                 <span className="text-[color:var(--color-ink-muted)]">
@@ -382,41 +357,41 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 </span>
               )}
             </p>
-            <p className="mt-1 text-[10px] leading-tight text-[color:var(--color-ink-muted)]">Includes executed independent checks; pytest rate is shown separately.</p>
+            <p className="mt-1 text-[10px] leading-tight text-[color:var(--color-ink-muted)]">PASS count / returned pipeline checks; advisory probes and pytest item rate are separate.</p>
           </div>
         </div>
 
         {/* Card 2: Coverage / Tests Statistics */}
         <div className="card p-5 flex flex-col items-center justify-between text-center min-h-[220px]">
-          <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">Test & Execution Rate</h3>
+          <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">Locked unit tests (pytest)</h3>
           
           <div className="my-auto">
             <div className={`text-4xl font-extrabold tracking-tight ${hasResult ? 'text-blue-500' : 'text-gray-500'}`}>
               {passRate != null ? `${passRate}%` : '--%'}
             </div>
             <div className="text-xs font-medium text-[color:var(--color-ink-muted)] mt-2">
-              {hasResult ? 'Pytest Pass Rate' : 'Execution Status'}
+              {hasResult ? 'Pytest item pass rate' : 'Execution Status'}
             </div>
             <div className="text-xs text-[color:var(--color-ink-faint)] mt-0.5">
               {passedTests != null && totalTests != null
-                ? `${passedTests}/${totalTests} pytest tests passed`
+                ? `${passedTests}/${totalTests} collected pytest items passed`
                 : (isVerifying ? 'Running test runner...' : 'No test results')}
             </div>
           </div>
 
           <div className="w-full text-[11px] text-[color:var(--color-ink-faint)]">
-            {backendVerification ? `${backendVerification.totalDurationMs} ms execution time` : ''}
             {backendVerification && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowDetailedLogs(true);
-                  setExpandedTechniqueId(3);
-                }}
-                className="block mx-auto mt-2 font-semibold text-violet-800 hover:text-violet-950 underline underline-offset-2 cursor-pointer"
-              >
-                View pytest cases and logs
-              </button>
+              <>
+                <div>Pytest runner: {pytestTechnique?.durationMs ?? m?.pytestDurationMs ?? 0} ms · all checks: {backendVerification.totalDurationMs} ms</div>
+                <button
+                  type="button"
+                  aria-expanded={showPytestDetails}
+                  onClick={() => setShowPytestDetails(value => !value)}
+                  className="block mx-auto mt-2 font-semibold text-violet-800 hover:text-violet-950 underline underline-offset-2 cursor-pointer"
+                >
+                  {showPytestDetails ? 'Hide' : `View ${pytestCaseLogs.length || totalTests || 0} pytest item(s) and output`}
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -558,6 +533,41 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
 
       </div>
 
+      {showPytestDetails && (
+        <section className="card p-5 space-y-4" aria-label="Pytest item results">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-hairline)] pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-[color:var(--color-ink)]">Locked pytest item results</h3>
+              <p className="text-xs text-[color:var(--color-ink-muted)] mt-1">
+                Pass rate = {passedTests ?? 0} passing items / {totalTests ?? 0} collected items. Skips, errors and deselected items do not count as passes.
+              </p>
+            </div>
+            <button type="button" onClick={() => setShowPytestDetails(false)} className="text-xs underline cursor-pointer">Close</button>
+          </div>
+          {pytestCaseLogs.length > 0 ? (
+            <div className="space-y-2">
+              {pytestCaseLogs.map((testCase) => {
+                const expanded = expandedTestId === testCase.nodeId;
+                const passed = testCase.outcome === 'PASSED';
+                const tone = passed ? 'text-emerald-800 bg-emerald-50 border-emerald-300' : testCase.outcome === 'SKIPPED' || testCase.outcome === 'XFAIL' ? 'text-amber-900 bg-amber-50 border-amber-300' : 'text-rose-900 bg-rose-50 border-rose-300';
+                return (
+                  <div key={testCase.nodeId} className="rounded border border-[color:var(--color-hairline)] bg-white overflow-hidden">
+                    <button type="button" aria-expanded={expanded} onClick={() => setExpandedTestId(expanded ? null : testCase.nodeId)} className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left cursor-pointer">
+                      <code className="truncate text-xs text-slate-900" title={testCase.nodeId}>{testCase.nodeId}</code>
+                      <span className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-bold ${tone}`}>{testCase.outcome}</span>
+                    </button>
+                    {expanded && <pre className="max-h-56 overflow-auto whitespace-pre-wrap border-t border-slate-200 bg-slate-950 p-3 text-[11px] text-slate-100">{testCase.log}</pre>}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-amber-900">No per-item pytest lines were returned. The runner did not provide item-level evidence; see its raw output below.</p>
+          )}
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-3 text-[11px] text-slate-100">{pytestTechnique?.details || (verificationError ? `Verification error: ${verificationError}` : 'No pytest runner output was returned.')}</pre>
+        </section>
+      )}
+
       {/* ───────────────────────────────────────────────────────────── */}
       {/* Dedicated Section: Independent Checks (Advisory Warnings)      */}
       {/* ───────────────────────────────────────────────────────────── */}
@@ -576,17 +586,17 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
               }`}>
                 {totalIndependentWarnings > 0
                   ? `${totalIndependentWarnings} Advisory Warning(s)`
-                  : (promptCheck.executed || fuzzCheck.executed ? 'All Independent Checks Clean' : 'Ready / Advisory')}
+                  : (promptCheck.executed || fuzzCheck.executed ? 'Advisory probes completed' : 'Not run / advisory')}
               </span>
             </div>
             <p className="text-xs text-[color:var(--color-ink-muted)] mt-1">
-              3 empirical sanity checks evaluated outside the locked test suite. Mismatches are surfaced strictly as advisory warnings and never alter locked tests or change the primary verdict.
+              Prompt examples and randomized type-based fuzzing are advisory only. They are not counted as pytest items and never change the pytest pass rate.
             </p>
           </div>
         </div>
 
-        {/* 3 Cards for the 3 Independent Checks */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Two non-gating advisory probes */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
           {/* Check 1: Prompt Examples */}
           <div className="p-4 rounded-xl bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] flex flex-col justify-between space-y-3">
@@ -614,12 +624,12 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
               </div>
 
               <p className="text-[11px] text-[color:var(--color-ink-muted)] mb-3">
-                Extracts input/output examples written in your prompt, running them as extra test cases labeled <span className="font-semibold text-purple-300">from prompt</span>.
+                The parser below lists exact examples it detected in your prompt and the actual outputs observed. These are advisory probes, not locked unit tests.
               </p>
 
               {promptCheck.totalExamples === 0 ? (
                 <div className="p-3 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)] text-xs text-[color:var(--color-ink-faint)] italic">
-                  No input/output examples detected in the prompt (e.g. doctests or Input/Output specifications).
+                  No supported examples were detected. The advisory parser recognizes doctests, Input/Output blocks, and explicit function equality examples.
                 </div>
               ) : (
                 <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
@@ -632,6 +642,9 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                           : 'bg-amber-50 border-amber-400 text-amber-950'
                       }`}
                     >
+                      <div className="text-[11px] font-semibold text-[color:var(--color-ink)] break-words" title={ex.example}>
+                        Detected: {ex.example}
+                      </div>
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-semibold text-[color:var(--color-ink)] truncate max-w-[170px]" title={ex.input || ex.example}>
                           {ex.input || ex.example}
@@ -656,6 +669,12 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                     </div>
                   ))}
                 </div>
+              )}
+              {prompt && (
+                <details className="mt-3 rounded border border-[color:var(--color-hairline)] bg-[color:var(--color-surface-1)]">
+                  <summary className="cursor-pointer px-2.5 py-2 text-[10px] font-semibold text-[color:var(--color-ink-muted)]">View original prompt source</summary>
+                  <pre className="max-h-40 overflow-auto whitespace-pre-wrap border-t border-[color:var(--color-hairline)] p-2.5 text-[10px] text-[color:var(--color-ink)]">{prompt}</pre>
+                </details>
               )}
             </div>
 
@@ -687,7 +706,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                   !fuzzCheck.executed
                     ? 'bg-slate-100 text-slate-800 border-slate-400'
-                    : fuzzHasAnomaly || expectedRejectionCount > 0
+                    : fuzzHasAnomaly || expectedExceptionCount > 0
                       ? 'bg-amber-100 text-amber-950 border-amber-500'
                       : fuzzCheck.warnings.length > 0
                         ? 'bg-sky-100 text-sky-950 border-sky-400'
@@ -698,7 +717,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
               </div>
 
               <p className="text-[11px] text-[color:var(--color-ink-muted)] mb-3">
-                Hypothesis randomized fuzzing inside sandbox from signature type hints. Unsupported types skipped.
+                Hypothesis generates up to 50 examples from supported declared parameter annotations. No parameter-type guess is made when annotations are unavailable.
               </p>
 
               {/* Fuzz Metrics Grid */}
@@ -711,28 +730,27 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 </div>
 
                 <div className="p-2 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)]">
-                  <div className="text-[10px] text-[color:var(--color-ink-muted)]">Return Type</div>
-                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.hasWrongReturnType ? 'text-amber-800' : 'text-emerald-400'}`}>
-                    {fuzzCheck.hasWrongReturnType ? '⚠️ Wrong Type' : '✓ Valid'}
+                  <div className="text-[10px] text-[color:var(--color-ink-muted)]">Return Type {fuzzCheck.expectedReturnType ? `(${fuzzCheck.expectedReturnType})` : ''}</div>
+                  <div className={`text-xs font-bold mt-0.5 ${!fuzzCheck.returnTypeChecked ? 'text-slate-600' : fuzzCheck.hasWrongReturnType ? 'text-rose-800' : 'text-emerald-800'}`}>
+                    {!fuzzCheck.executed ? 'Not measured' : !fuzzCheck.returnTypeChecked ? 'Not checked · no supported declared return type' : fuzzCheck.successfulCalls === 0 ? 'No normal return values observed' : fuzzCheck.hasWrongReturnType ? `${fuzzCheck.wrongReturnTypeCount} value(s) violate annotation` : `${fuzzCheck.successfulCalls} returned value(s) matched annotation`}
                   </div>
+                  {fuzzCheck.observedReturnTypes?.length > 0 && <div className="text-[10px] text-[color:var(--color-ink-muted)] mt-1">Observed: {fuzzCheck.observedReturnTypes.join(', ')}</div>}
                 </div>
 
                 <div className="p-2 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)]">
-                  <div className="text-[10px] text-[color:var(--color-ink-muted)]">Exception Types</div>
-                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.hasUnexpectedException ? 'text-rose-800' : expectedRejectionCount > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
-                    {fuzzCheck.hasUnexpectedException
-                      ? 'Unexpected exception'
-                      : expectedRejectionCount > 0
-                        ? `${expectedRejectionCount} invalid input(s) rejected`
-                        : 'Expected only'}
+                  <div className="text-[10px] text-[color:var(--color-ink-muted)]">Exception outcomes</div>
+                  <div className={`text-xs font-bold mt-0.5 ${!fuzzCheck.executed ? 'text-slate-600' : fuzzCheck.hasUnexpectedException ? 'text-rose-800' : 'text-emerald-800'}`}>
+                    {!fuzzCheck.executed ? 'Not measured' : fuzzCheck.hasUnexpectedException ? `${fuzzCheck.unexpectedExceptionCount || fuzzCheck.unexpectedExceptions.length || 'Some'} unexpected exception(s)` : expectedExceptionCount > 0 ? `${expectedExceptionCount} expected/rejection outcome(s)` : `No exception in ${fuzzCheck.successfulCalls} returned call(s)`}
                   </div>
+                  {fuzzCheck.unexpectedExceptions?.slice(0, 2).map((item, idx) => <div key={idx} className="mt-1 text-[10px] text-rose-800 break-words">{item}</div>)}
                 </div>
 
                 <div className="p-2 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)]">
-                  <div className="text-[10px] text-[color:var(--color-ink-muted)]">Timeout (&gt;500ms)</div>
-                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.hasTimeout ? 'text-amber-800' : 'text-emerald-400'}`}>
-                    {fuzzCheck.hasTimeout ? '⚠️ Timeout' : '✓ Clean (<500ms)'}
+                  <div className="text-[10px] text-[color:var(--color-ink-muted)]">Slow-call measurement</div>
+                  <div className={`text-xs font-bold mt-0.5 ${fuzzCheck.timedOut ? 'text-rose-800' : fuzzCheck.slowCallCount > 0 ? 'text-amber-800' : 'text-slate-700'}`}>
+                    {fuzzCheck.timedOut ? 'Runner timed out · incomplete' : !fuzzCheck.executed ? 'Not measured' : `${fuzzCheck.slowCallCount} call(s) > ${fuzzCheck.durationThresholdMs} ms`}
                   </div>
+                  {fuzzCheck.maxDurationMs != null && <div className="text-[10px] text-[color:var(--color-ink-muted)] mt-1">Longest observed: {fuzzCheck.maxDurationMs} ms</div>}
                 </div>
               </div>
 
@@ -758,156 +776,6 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             )}
           </div>
 
-          {/* Check 3: Optional Second Solution */}
-          <div className="p-4 rounded-xl bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] flex flex-col justify-between space-y-3">
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-[color:var(--color-ink)]">Second Solution</span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">
-                    Differential
-                  </span>
-                </div>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                  !secondSolCheck.enabled || !secondSolCheck.executed
-                    ? 'bg-slate-500/15 text-slate-400 border-slate-500/30'
-                    : secondSolCheck.disagreementCount > 0
-                    ? 'bg-amber-100 text-amber-900 border-amber-400'
-                    : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                }`}>
-                  {!secondSolCheck.enabled || !secondSolCheck.executed
-                    ? 'Optional'
-                    : secondSolCheck.disagreementCount > 0
-                    ? `${secondSolCheck.disagreementCount} disagreement(s)`
-                    : '0 disagreements'}
-                </span>
-              </div>
-
-              <p className="text-[11px] text-[color:var(--color-ink-muted)] mb-3">
-                Compares primary code with an independent secondary model solution across all test and fuzz inputs.
-              </p>
-
-              {secondSolCheck.executed ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)]">
-                    <span className="text-[11px] text-[color:var(--color-ink-muted)]">Secondary Model:</span>
-                    <span className="font-semibold text-emerald-300 font-mono text-[11px] truncate max-w-[150px]" title={secondSolCheck.secondaryModel}>
-                      {secondSolCheck.secondaryModel || 'Custom Model'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)]">
-                    <span className="text-[11px] text-[color:var(--color-ink-muted)]">Inputs Compared:</span>
-                    <span className="font-semibold text-blue-400 font-mono text-[11px]">
-                      {secondSolCheck.totalInputsTested} inputs
-                    </span>
-                  </div>
-
-                  {secondSolCheck.disagreementCount > 0 ? (
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                      {secondSolCheck.disagreements.map((d, idx) => (
-                        <div key={idx} className="p-2 rounded bg-amber-50 border border-amber-300 text-[10px] font-mono space-y-1 text-amber-950">
-                          <div className="font-bold text-[color:var(--color-ink)] truncate" title={d.input}>
-                            Input: {d.input}
-                          </div>
-                          <div className="flex items-center justify-between text-[10px]">
-                            <span className="text-blue-300">Sol 1: {d.solution1Output}</span>
-                            <span className="text-amber-900 font-bold">Sol 2: {d.solution2Output}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300 flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>Zero disagreements between both solutions across all inputs.</span>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="p-3 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)] text-xs text-[color:var(--color-ink-muted)] leading-relaxed">
-                  Configure an independent second model to run both solutions on all test &amp; fuzz inputs and flag disagreements.
-                </div>
-              )}
-            </div>
-
-            {/* Toggle / Secondary Model Setting Controls */}
-            <div className="pt-2 border-t border-[color:var(--color-hairline)]">
-              <button
-                type="button"
-                onClick={() => setShowSecondarySettings(!showSecondarySettings)}
-                className="w-full text-xs font-semibold py-1.5 px-2.5 rounded bg-[color:var(--color-surface-3)] hover:bg-[color:var(--color-surface-4)] text-[color:var(--color-ink)] transition flex items-center justify-between cursor-pointer"
-              >
-                <span>{secondSolCheck.executed ? 'Configure Secondary Model' : 'Enable Second Solution Check'}</span>
-                {showSecondarySettings ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </button>
-
-              {showSecondarySettings && (
-                <div className="mt-2.5 p-3 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)] space-y-2 text-xs">
-                  <div>
-                    <label className="text-[10px] font-bold text-[color:var(--color-ink-muted)] uppercase tracking-wider block mb-1">
-                      Secondary Provider
-                    </label>
-                    <select
-                      value={secProvider}
-                      onChange={(e) => {
-                        const p = e.target.value as ApiSettings['provider'];
-                        setSecProvider(p);
-                        const match = PROVIDERS.find(x => x.id === p);
-                        if (match && match.models.length > 0) {
-                          setSecModel(match.models[0]);
-                        }
-                      }}
-                      className="w-full text-xs bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] rounded px-2 py-1 text-[color:var(--color-ink)]"
-                    >
-                      {PROVIDERS.map(p => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-[10px] font-bold text-[color:var(--color-ink-muted)] uppercase tracking-wider block mb-1">
-                      Secondary Model
-                    </label>
-                    <input
-                      type="text"
-                      value={secModel}
-                      onChange={(e) => setSecModel(e.target.value)}
-                      placeholder="Enter any model identifier"
-                      className="w-full text-xs bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] rounded px-2 py-1 text-[color:var(--color-ink)]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[10px] font-bold text-[color:var(--color-ink-muted)] uppercase tracking-wider block mb-1">
-                      API Key (optional if pre-configured)
-                    </label>
-                    <input
-                      type="password"
-                      value={secApiKey}
-                      onChange={(e) => setSecApiKey(e.target.value)}
-                      placeholder="API key for secondary provider..."
-                      className="w-full text-xs bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] rounded px-2 py-1 text-[color:var(--color-ink)] font-mono"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleRunDifferentialCheck}
-                    disabled={isVerifying}
-                    className="w-full btn-primary py-1.5 text-xs font-semibold flex items-center justify-center gap-1.5 mt-2 cursor-pointer disabled:opacity-50"
-                  >
-                    {isVerifying ? (
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    )}
-                    <span>Run Differential Check</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
 
         </div>
       </div>

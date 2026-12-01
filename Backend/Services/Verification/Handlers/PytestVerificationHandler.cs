@@ -62,8 +62,10 @@ public class PytestVerificationHandler : VerificationHandlerBase
             else if (exitCode == 0)
             {
                 technique.Status = "PASS";
-                if (Regex.IsMatch(output, @"\d+\s+(?:skipped|xfailed)", RegexOptions.IgnoreCase))
+                if (Regex.IsMatch(output, @"\d+\s+(?:skipped|xfailed|deselected)", RegexOptions.IgnoreCase))
                     technique.Status = "SKIP";
+                if (Regex.IsMatch(output, @"\d+\s+xpassed", RegexOptions.IgnoreCase))
+                    technique.Status = "FAIL";
             }
             else if (exitCode == 5)
             {

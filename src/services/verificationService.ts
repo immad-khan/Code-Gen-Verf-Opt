@@ -1,5 +1,5 @@
 import { backendBaseUrl } from '../api/client';
-import { GeneratedCodeFile, IndependentChecksResult, InterfaceDefinition, ApiSettings } from '../types';
+import { GeneratedCodeFile, IndependentChecksResult, InterfaceDefinition } from '../types';
 
 export interface VerificationIssue {
   file: string;
@@ -24,6 +24,10 @@ export interface CodeMetrics {
   totalTests: number;
   passedTests: number;
   failedTests: number;
+  skippedTests: number;
+  errorTests: number;
+  deselectedTests: number;
+  pytestDurationMs: number;
   // Code quality / complexity
   totalLinesOfCode: number;
   avgCyclomaticComplexity: number;
@@ -56,8 +60,7 @@ export async function runBackendVerification(
   files: GeneratedCodeFile[],
   lockedTestHash?: string,
   prompt?: string,
-  interfaceDef?: InterfaceDefinition,
-  secondaryApiSettings?: ApiSettings | null
+  interfaceDef?: InterfaceDefinition
 ): Promise<VerificationResponse> {
   const response = await fetch(`${backendBaseUrl()}/api/verification`, {
     method: 'POST',
@@ -67,7 +70,6 @@ export async function runBackendVerification(
       lockedTestHash,
       prompt,
       interface: interfaceDef,
-      secondaryApiSettings: secondaryApiSettings || null,
     }),
   });
 
