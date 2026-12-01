@@ -69,6 +69,12 @@ from tivr.schemas import (
 )
 from tivr.taxonomy import TaxonomyMapper, default_mapper
 from tivr.taxonomy_def import TaxonomyDefinition
+from tivr.verify.pipeline import run_static_gates
+from tivr.verify.pbt import generate_pbt_tests
+from tivr.verify.metamorphic import generate_metamorphic_tests
+from tivr.verify.spec_gap_probes import generate_probe_tests, validated_spec_probes
+from tivr.verify.resource_gate import check_resource_report
+from tivr.verify.differential import run_differential_gate
 
 __all__ = [
     "DEFAULT_TEST_TIMEOUT_S",
@@ -77,6 +83,7 @@ __all__ = [
 ]
 
 DEFAULT_TEST_TIMEOUT_S = 60
+DEFAULT_MEMORY_LIMIT_BYTES = 512 * 1024 * 1024  # whole pytest subprocess, Python allocations
 TOOL_TIMEOUT_S = 45            # per advisory tool
 MAX_IMPORT_FINDINGS = 5
 MAX_ADVISORY_PER_TOOL = 5
@@ -329,7 +336,8 @@ class ProjectVerifier:
                  test_timeout_s: float = DEFAULT_TEST_TIMEOUT_S, advisory: bool = False,
                  python: str = sys.executable, tool_timeout_s: float = TOOL_TIMEOUT_S,
                  semgrep: str = "semgrep", semgrep_config: str | None = None,
-                 plugin_autoload: bool = False):
+                 plugin_autoload: bool = False, strict_gates: bool = False,
+                 memory_limit_bytes: int = DEFAULT_MEMORY_LIMIT_BYTES):
         """``plugin_autoload=False`` (default) sets ``PYTEST_DISABLE_PLUGIN_AUTOLOAD``
         in the test subprocess: installed third-party pytest plugins neither slow
         down nor influence verification; ``tivr.pytest_plugin`` is loaded explicitly.
@@ -342,12 +350,17 @@ class ProjectVerifier:
         self.tool_timeout_s = tool_timeout_s
         self.semgrep = semgrep
         self.plugin_autoload = plugin_autoload
+        self.strict_gates = strict_gates
+        if isinstance(memory_limit_bytes, bool) or not isinstance(memory_limit_bytes, int) or memory_limit_bytes <= 0:
+            raise ValueError("memory_limit_bytes must be a positive integer")
+        self.memory_limit_bytes = memory_limit_bytes
         self.semgrep_config = (semgrep_config or os.environ.get("TIVR_SEMGREP_CONFIG")
-                               or "p/python")
+                               or str(REPO_ROOT / "tivr" / "verification_rules.yaml"))
 
     # ---- entry points ------------------------------------------------
     def verify_candidate(self, code: str, tests: str | None, *, had_code_block: bool = True,
-                         suite: str = "hidden") -> VerificationReport:
+                         suite: str = "hidden",
+                         verification_spec: dict | None = None) -> VerificationReport:
         """Write ``solution.py`` (+ ``test_solution.py``) to a temp dir and verify it.
 
         ``tests`` of ``None`` or blank means no suite: only syntax, imports and
@@ -373,7 +386,70 @@ class ProjectVerifier:
             (work / SOLUTION_FILE).write_text(code, encoding="utf-8")
             if tests is not None and tests.strip():
                 (work / TEST_FILE).write_text(tests, encoding="utf-8")
-            return self.verify_project(work, {"solution"}, suite=suite)
+            generated: list[tuple[str, str]] = []
+            differential_spec: dict | None = None
+            if self.strict_gates:
+                try:
+                    probes = validated_spec_probes(code)
+                except (SyntaxError, ValueError, RecursionError):
+                    probes = []  # syntax stage reports this candidate's primary failure
+                probe_tests = generate_probe_tests(probes)
+                if probe_tests:
+                    generated.append(("test_tivr_spec_probes.py", probe_tests))
+            if verification_spec is not None:
+                if not isinstance(verification_spec, dict):
+                    (work / "test_tivr_invalid_verification_spec.py").write_text(
+                        "def test_verification_spec_is_supported():\n"
+                        "    assert False, 'verification metadata must be a JSON object'\n",
+                        encoding="utf-8")
+                    verification_spec = {}
+                pbt_spec = verification_spec.get("pbt")
+                mr_spec = verification_spec.get("metamorphic")
+                differential_spec = verification_spec.get("differential")
+                pbt_tests = generate_pbt_tests(pbt_spec) if pbt_spec is not None else None
+                mr_tests = generate_metamorphic_tests(mr_spec) if mr_spec is not None else None
+                if pbt_spec is not None and pbt_tests is None:
+                    (work / "test_tivr_invalid_pbt_spec.py").write_text(
+                        "def test_verification_spec_is_supported():\n"
+                        "    assert False, 'PBT spec is unsupported or has no valid input domain'\n",
+                        encoding="utf-8")
+                elif pbt_tests:
+                    generated.append(("test_tivr_pbt.py", pbt_tests))
+                if mr_spec is not None and mr_tests is None:
+                    (work / "test_tivr_invalid_metamorphic_spec.py").write_text(
+                        "def test_verification_spec_is_supported():\n"
+                        "    assert False, 'metamorphic spec is unsupported'\n",
+                        encoding="utf-8")
+                elif mr_tests:
+                    generated.append(("test_tivr_metamorphic.py", mr_tests))
+            for filename, source in generated:
+                (work / filename).write_text(source, encoding="utf-8")
+            report = self.verify_project(work, {"solution"}, suite=suite)
+            if differential_spec is not None:
+                result = run_differential_gate(
+                    differential_spec, work, python=self.python,
+                    timeout_s=min(self.test_timeout_s, 45.0),
+                    reference_timeout_s=min(self.test_timeout_s, 2.0),
+                    gate_timeout_s=min(self.test_timeout_s, 60.0),
+                    memory_limit_bytes=self.memory_limit_bytes)
+                if result["status"] != "pass":
+                    reason = str(result.get("reason") or
+                                 "; ".join(result.get("failures", [])[:2]) or
+                                 "differential verification did not pass")
+                    signal = ("differential:mismatch" if result["status"] == "fail"
+                              else "verification:unverified:differential")
+                    report.correctness.append(Finding(
+                        technique="tests", severity=BLOCKING, signal=signal,
+                        message=reason[:300], evidence=f"differential gate status={result['status']}; "
+                        f"generated cases={result.get('examples', 0)}"))
+                    report.tests_failed += 1
+                    current = report.techniques.get("tests")
+                    if current is not None:
+                        current.status = STATUS_FAIL
+                        current.details = (current.details + "; differential gate " +
+                                           result["status"]).strip("; ")
+                    self.mapper.map_report(report)
+            return report
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
@@ -431,7 +507,47 @@ class ProjectVerifier:
             report.tests_passed, report.tests_failed = passed, failed
             techniques.update(statuses)
 
-        # ---- stage 5: advisory ----
+        # ---- stage 5: opt-in strict benchmark gates --------------------
+        # The ordinary correctness pipeline remains unchanged for callers that
+        # have not opted into the stricter benchmark profile. Under that profile,
+        # subprocess import checks and ERROR-classified Semgrep overfit rules are
+        # blocking; an unavailable scanner is explicitly unverified and fails closed.
+        if self.strict_gates and candidates:
+            strict_checks = run_static_gates(
+                project, [f.rel for f in candidates], semgrep_config=self.semgrep_config,
+                semgrep=self.semgrep, tool_timeout_s=self.tool_timeout_s)
+            for check in strict_checks:
+                if check.status not in ("fail", "unverified"):
+                    continue
+                if check.findings:
+                    for item in check.findings:
+                        filename = str(item.get("path") or item.get("file") or
+                                       (candidates[0].rel if candidates else "solution.py"))
+                        line = item.get("line")
+                        if not isinstance(line, int):
+                            line = None
+                        module = str(item.get("module") or "")
+                        rule = str(item.get("rule_id") or check.name)
+                        detail = str(item.get("message") or item.get("reason") or check.reason)
+                        if module:
+                            detail = f"{module}: {detail}"
+                        report.correctness.append(Finding(
+                            technique="imports" if check.name == "imports" else "tests",
+                            severity=BLOCKING,
+                            signal=("import:ModuleNotFoundError" if check.name == "imports"
+                                    else f"overfitting:{rule}"),
+                            message=detail[:300],
+                            evidence=f"strict {check.name} gate ({check.status})",
+                            location=Location(file=filename, line=line)))
+                else:
+                    report.correctness.append(Finding(
+                        technique="tests", severity=BLOCKING,
+                        signal=f"verification:unverified:{check.name}",
+                        message=check.reason or f"{check.name} gate could not be verified",
+                        evidence="strict benchmark gate did not produce a trustworthy result",
+                        location=Location(file=candidates[0].rel)))
+
+        # ---- stage 6: advisory -----------------------------------------
         if self.advisory:
             advisory, statuses = self._advisory(project, candidates, sources)
             report.advisory = advisory
@@ -533,6 +649,8 @@ class ProjectVerifier:
             for key in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTEST_CURRENT_TEST"):
                 env.pop(key, None)
             env["PYTHONPATH"] = os.pathsep.join([str(project), str(REPO_ROOT)])
+            if self.strict_gates:
+                env["TIVR_MEMORY_LIMIT_BYTES"] = str(self.memory_limit_bytes)
             env["TIVR_PYTEST_REPORT"] = str(report_path)
             env["PYTHONDONTWRITEBYTECODE"] = "1"
             env["PYTHONIOENCODING"] = "utf-8"
@@ -553,6 +671,22 @@ class ProjectVerifier:
                     "runtime": TechniqueStatus(STATUS_FAIL, details=details)}
             data = _read_json(report_path)
             findings = enrich.findings_from_report(data, ctx, fallback_text=result.output)
+            if self.strict_gates:
+                resource = check_resource_report(data or {},
+                                                 memory_limit_bytes=self.memory_limit_bytes)
+                if resource["status"] == "fail":
+                    peak = int(resource["peak_bytes"])
+                    findings.append(Finding(
+                        technique="runtime", severity=BLOCKING, signal="resource:memory_limit",
+                        message=f"Python allocation peak {peak / (1024 * 1024):.1f} MiB exceeds "
+                                f"the configured {self.memory_limit_bytes / (1024 * 1024):.1f} MiB pytest-process limit",
+                        evidence=resource["reason"]))
+                elif resource["status"] == "unverified":
+                    findings.append(Finding(
+                        technique="runtime", severity=BLOCKING,
+                        signal="verification:unverified:resources",
+                        message=resource["reason"],
+                        evidence="strict resource gate did not produce a measurement"))
             passed, failed = enrich.test_counts(data)
             ran = passed + failed - len((data or {}).get("collection_errors") or [])
             if not has_tests:
@@ -606,9 +740,10 @@ class ProjectVerifier:
             statuses[technique] = TechniqueStatus(STATUS_FAIL if found else STATUS_PASS)
         return findings, statuses
 
-    def _tool(self, cmd: list[str], project: Path) -> _ProcResult:
+    def _tool(self, cmd: list[str], project: Path,
+              env: dict[str, str] | None = None) -> _ProcResult:
         try:
-            result = _run(cmd, cwd=project, env=None, timeout_s=self.tool_timeout_s)
+            result = _run(cmd, cwd=project, env=env, timeout_s=self.tool_timeout_s)
         except OSError as exc:
             raise _DidNotRun(f"{cmd[0]} could not be started: {exc}") from exc
         if result.timed_out:
@@ -669,8 +804,12 @@ class ProjectVerifier:
         exe = shutil.which(self.semgrep)
         if exe is None:
             raise _DidNotRun(f"{self.semgrep} is not installed")
+        env = os.environ.copy()
+        # Prevent Semgrep's optional version-check network call from stalling an
+        # offline/local verification run; metrics are disabled on the CLI too.
+        env["SEMGREP_ENABLE_VERSION_CHECK"] = "0"
         result = self._tool([exe, "--config", self.semgrep_config, "--json", "--quiet",
-                             "--metrics=off", *[f.rel for f in candidates]], project)
+                             "--metrics=off", *[f.rel for f in candidates]], project, env=env)
         start = result.output.find("{")
         try:
             data = json.loads(result.output[start:]) if start >= 0 else None

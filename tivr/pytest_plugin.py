@@ -260,6 +260,11 @@ class _Recorder:
             self.rootpath = Path(session.config.rootpath).resolve()
         except Exception:
             self.rootpath = None
+        if os.environ.get("TIVR_MEMORY_LIMIT_BYTES"):
+            # Opt-in for strict benchmark runs; normal verifier/pytest behavior
+            # is unchanged. Tracing measures Python allocations in the test process.
+            import tracemalloc
+            tracemalloc.start()
 
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: Any) -> None:
         data = {
@@ -267,6 +272,14 @@ class _Recorder:
             "tests": list(self.tests.values()),
             "collection_errors": list(self.collection_errors.values()),
         }
+        memory_limit = os.environ.get("TIVR_MEMORY_LIMIT_BYTES")
+        if memory_limit:
+            import tracemalloc
+            _, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            data["resource_peak_bytes"] = int(peak)
+            data["resource_limit_bytes"] = int(memory_limit)
+            data["resource_limit_exceeded"] = peak > int(memory_limit)
         target = Path(self.report_path)
         tmp = target.with_name(target.name + ".tmp")
         tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")

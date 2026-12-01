@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" agent="Mozilla/5.0" version="24.7.17" type="device">
+  <diagram id="core-classes" name="Core Classes">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1850" pageHeight="1500" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="2" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;ProjectVerifier&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;class&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;- mapper: TaxonomyMapper&lt;br&gt;- definition: TaxonomyDefinition&lt;br&gt;- test_timeout_s: float&lt;br&gt;- advisory: bool&lt;br&gt;- python: str&lt;br&gt;- tool_timeout_s: float&lt;br&gt;- semgrep: str&lt;br&gt;- plugin_autoload: bool&lt;br&gt;- strict_gates: bool&lt;br&gt;- memory_limit_bytes: int&lt;br&gt;- semgrep_config: str&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ __init__(definition, test_timeout_s, advisory, python, tool_timeout_s, semgrep, semgrep_config, plugin_autoload, strict_gates, memory_limit_bytes)&lt;br&gt;+ verify_candidate(code, tests, had_code_block, suite, verification_spec): VerificationReport&lt;br&gt;+ verify_project(project_dir, candidate_modules, suite): VerificationReport&lt;br&gt;- _no_code_finding(code): Finding | None&lt;br&gt;- _syntax_findings(files): list[Finding]&lt;br&gt;- _import_findings(project, files, candidates, sources): list[Finding]&lt;br&gt;- _run_tests(project, has_tests, modules, ctx)&lt;br&gt;- _advisory(project, candidates, sources): tuple&lt;br&gt;- _tool(cmd, project, timeout_s): _ProcResult&lt;br&gt;- _mypy(project, candidates, sources): list[Finding]&lt;br&gt;- _radon(project, candidates, sources): list[Finding]&lt;br&gt;- _semgrep(project, candidates, sources): list[Finding]&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#eef6ff;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="35" y="45" width="560" height="690" as="geometry"/>
+        </mxCell>
+        <mxCell id="3" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;VerificationReport&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ suite: str = &amp;quot;hidden&amp;quot;&lt;br&gt;+ techniques: dict[str, TechniqueStatus]&lt;br&gt;+ correctness: list[MappedFinding]&lt;br&gt;+ advisory: list[Finding]&lt;br&gt;+ diagnoses: list[Diagnosis]&lt;br&gt;+ tests_passed: int = 0&lt;br&gt;+ tests_failed: int = 0&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ incomplete_techniques(): list[str]&lt;br&gt;+ complete(): bool&lt;br&gt;+ gate_passed(): bool&lt;br&gt;+ to_dict(): dict[str, Any]&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#eaf7ea;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="650" y="45" width="420" height="320" as="geometry"/>
+        </mxCell>
+        <mxCell id="4" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;Finding&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ technique: str&lt;br&gt;+ severity: str&lt;br&gt;+ signal: str&lt;br&gt;+ message: str&lt;br&gt;+ evidence: str = &amp;quot;&amp;quot;&lt;br&gt;+ exception: str | None&lt;br&gt;+ location: Location | None&lt;br&gt;+ test_id: str | None&lt;br&gt;+ occurrences: int = 1&lt;br&gt;+ values: list[AssertionValues]&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ __post_init__(): None&lt;br&gt;+ is_blocking: bool (property)&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#fff8e6;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="45" width="430" height="410" as="geometry"/>
+        </mxCell>
+        <mxCell id="5" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;MappedFinding&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass / Finding&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ category: str | None&lt;br&gt;+ rule_id: str | None&lt;br&gt;+ confidence: float | None&lt;br&gt;(inherits all Finding fields)&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ __post_init__(): None&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#fff8e6;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="510" width="430" height="190" as="geometry"/>
+        </mxCell>
+        <mxCell id="6" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;TechniqueStatus&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ status: str&lt;br&gt;+ complete: bool | None&lt;br&gt;+ details: str = &amp;quot;&amp;quot;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ __post_init__(): None&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#eaf7ea;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="650" y="420" width="420" height="190" as="geometry"/>
+        </mxCell>
+        <mxCell id="7" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;Diagnosis&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ category: str&lt;br&gt;+ primary: str | None&lt;br&gt;+ secondary: str | None&lt;br&gt;+ priority: int&lt;br&gt;+ confidence: float | None&lt;br&gt;+ repair_hint: str | None&lt;br&gt;+ evidence_summary: str = &amp;quot;&amp;quot;&lt;br&gt;+ signals: list[str]&lt;br&gt;+ rule_ids: list[str]&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#eaf7ea;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="650" y="700" width="420" height="350" as="geometry"/>
+        </mxCell>
+        <mxCell id="8" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;TaxonomyMapper&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;class&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ definition: TaxonomyDefinition&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ __init__(definition): None&lt;br&gt;+ map_finding(f): MappedFinding&lt;br&gt;+ map_report(report): None&lt;br&gt;+ diagnoses(findings): list[Diagnosis]&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#f4eaff;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="35" y="800" width="560" height="250" as="geometry"/>
+        </mxCell>
+        <mxCell id="9" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;Location&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ file: str&lt;br&gt;+ line: int | None&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#f5f5f5;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="760" width="300" height="135" as="geometry"/>
+        </mxCell>
+        <mxCell id="10" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;AssertionValues&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ input: str | None&lt;br&gt;+ actual: str | None&lt;br&gt;+ expected: str | None&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#f5f5f5;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="760" width="330" height="165" as="geometry"/>
+        </mxCell>
+        <mxCell id="11" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;PrimaryState&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;class constants&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ A = &amp;quot;A&amp;quot;&lt;br&gt;+ B = &amp;quot;B&amp;quot;&lt;br&gt;+ C = &amp;quot;C&amp;quot;&lt;br&gt;+ PASS = &amp;quot;PASS&amp;quot;&lt;br&gt;+ ALL = (&amp;quot;A&amp;quot;, &amp;quot;B&amp;quot;, &amp;quot;C&amp;quot;, &amp;quot;PASS&amp;quot;)&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#f5f5f5;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="945" width="330" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="12" value="returns" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=open;endFill=0;strokeColor=#5479a5;fontSize=12;" edge="1" parent="1" source="2" target="3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="13" value="uses" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=diamond;endFill=1;strokeColor=#9673a6;fontSize=12;" edge="1" parent="1" source="2" target="8">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="14" value="correctness / advisory findings" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=diamond;endFill=1;strokeColor=#5479a5;fontSize=12;" edge="1" parent="1" source="3" target="4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="15" value="techniques" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=diamond;endFill=1;strokeColor=#5479a5;fontSize=12;" edge="1" parent="1" source="3" target="6">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="16" value="diagnoses" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=diamond;endFill=1;strokeColor=#5479a5;fontSize=12;" edge="1" parent="1" source="3" target="7">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="17" value="maps" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=open;endFill=0;strokeColor=#9673a6;fontSize=12;" edge="1" parent="1" source="8" target="5">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="18" value="inheritance" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=0;strokeColor=#9673a6;fontSize=12;" edge="1" parent="1" source="5" target="4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="19" value="location 0..1" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=diamond;endFill=1;strokeColor=#5479a5;fontSize=12;" edge="1" parent="1" source="4" target="9">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="20" value="values 0..*" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=diamond;endFill=1;strokeColor=#5479a5;fontSize=12;" edge="1" parent="1" source="4" target="10">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="21" value="Module-level APIs (not class methods): run_static_gates(...), run_differential_gate(...), check_imports(...), imported_modules(...), check_syntax(...), run_overfitting_gate(...), generate_pbt_tests(...), generate_metamorphic_tests(...), extract_spec_probes(...), validated_spec_probes(...), generate_probe_tests(...), check_resource_report(...)." style="fontFamily=Helvetica;fontSize=14;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;align=left;verticalAlign=middle;spacing=10;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="35" y="1120" width="1745" height="150" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="gate-and-process-classes" name="Gate and Process Classes">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1120" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="2" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;GateCheck&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass / frozen&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ name: str&lt;br&gt;+ status: GateStatus&lt;br&gt;+ findings: tuple[dict, ...] = ()&lt;br&gt;+ reason: str = &amp;quot;&amp;quot;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#eaf7ea;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="360" height="210" as="geometry"/>
+        </mxCell>
+        <mxCell id="3" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;_ReferenceWorker&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;private helper&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;- timeout_s: float&lt;br&gt;- last_call_duration: float&lt;br&gt;- messages: queue.Queue[str | None]&lt;br&gt;- proc: subprocess.Popen&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ __init__(source, function, python, timeout_s)&lt;br&gt;- _read_output(): None&lt;br&gt;- _receive(timeout): dict[str, Any] | None&lt;br&gt;+ call(args): tuple[str, Any]&lt;br&gt;+ close(): None&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#fff0dc;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="480" y="60" width="520" height="360" as="geometry"/>
+        </mxCell>
+        <mxCell id="4" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;_ProcResult&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ returncode: int | None&lt;br&gt;+ output: str&lt;br&gt;+ timed_out: bool&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#f5f5f5;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1090" y="60" width="380" height="190" as="geometry"/>
+        </mxCell>
+        <mxCell id="5" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;_SourceFile&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ rel: str&lt;br&gt;+ module: str&lt;br&gt;+ data: bytes&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#f5f5f5;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1090" y="330" width="380" height="175" as="geometry"/>
+        </mxCell>
+        <mxCell id="6" value="Gate ownership / calls&lt;br&gt;&lt;br&gt;ProjectVerifier.verify_candidate(...) composes the candidate project and returns VerificationReport.&lt;br&gt;run_static_gates(...) returns list[GateCheck].&lt;br&gt;run_differential_gate(...) uses _ReferenceWorker and a separate candidate subprocess.&lt;br&gt;&lt;br&gt;Candidate worker receives input arguments only. Oracle source and expected outputs are not written into the candidate project." style="fontFamily=Helvetica;fontSize=14;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;align=left;verticalAlign=middle;spacing=10;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="570" width="1430" height="220" as="geometry"/>
+        </mxCell>
+        <mxCell id="7" value="used by run_differential_gate" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=open;strokeColor=#d79b00;fontSize=12;" edge="1" parent="1" source="3" target="6">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="8" value="returned by run_static_gates" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=open;strokeColor=#82b366;fontSize=12;" edge="1" parent="1" source="2" target="6">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="9" value="Supporting module-level functions&lt;br&gt;&lt;br&gt;run_static_gates(project_dir, candidate_files, semgrep_config, semgrep, tool_timeout_s)&lt;br&gt;run_differential_gate(spec, candidate_dir, python, timeout_s, reference_timeout_s, gate_timeout_s, memory_limit_bytes, max_examples)&lt;br&gt;check_resource_report(report, memory_limit_bytes)&lt;br&gt;check_imports(code, project_dir, timeout_s)&lt;br&gt;run_overfitting_gate(project_dir, files, config, semgrep, timeout_s)" style="fontFamily=Helvetica;fontSize=14;whiteSpace=wrap;html=1;fillColor=#eef6ff;strokeColor=#d6b656;align=left;verticalAlign=middle;spacing=10;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="850" width="1430" height="200" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="generation-classes" name="Generation Classes">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1750" pageHeight="1250" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="2" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;LLMClient&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;class&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ llm_mode = &amp;quot;live&amp;quot;&lt;br&gt;- _api_key: str&lt;br&gt;+ decoding: Decoding&lt;br&gt;+ model: str&lt;br&gt;+ api_base: str&lt;br&gt;+ api_host: str&lt;br&gt;+ retries: int&lt;br&gt;+ timeout_s: int&lt;br&gt;- _transport: Transport&lt;br&gt;- _sleep: Callable&lt;br&gt;- _backoff: Callable&lt;br&gt;+ calls: list[CallRecord]&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ __init__(decoding, model, api_base, api_key, retries, timeout_s, transport, sleep, backoff)&lt;br&gt;+ __repr__(): str&lt;br&gt;+ attempts: int (property)&lt;br&gt;+ build_payload(prompt): dict[str, Any]&lt;br&gt;+ chat(prompt, phase): str&lt;br&gt;+ _parse(raw, phase): tuple[str, CallRecord] (staticmethod)&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#eef6ff;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="620" height="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="3" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;MockLLMClient&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;class / LLMClient&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ llm_mode = &amp;quot;mock&amp;quot;&lt;br&gt;(inherits LLMClient)&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ __init__(decoding, model, **_ignored)&lt;br&gt;+ chat(prompt, phase): str&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#f4eaff;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="720" y="60" width="450" height="260" as="geometry"/>
+        </mxCell>
+        <mxCell id="4" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;Decoding&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass / frozen&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ temperature: float&lt;br&gt;+ top_p: float | None&lt;br&gt;+ max_tokens: int | None&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ as_dict(): dict[str, Any]&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#eaf7ea;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="720" y="390" width="450" height="190" as="geometry"/>
+        </mxCell>
+        <mxCell id="5" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;CallRecord&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ prompt_tokens: int | None&lt;br&gt;+ completion_tokens: int | None&lt;br&gt;+ phase: str&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#eaf7ea;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="60" width="400" height="170" as="geometry"/>
+        </mxCell>
+        <mxCell id="6" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;Extraction&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass / frozen&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ code: str&lt;br&gt;+ critique: str&lt;br&gt;+ had_code_block: bool&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#fff8e6;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="300" width="400" height="170" as="geometry"/>
+        </mxCell>
+        <mxCell id="7" value="&lt;div style=&quot;font-weight:bold;font-size:15px;text-align:center;padding:3px 0&quot;&gt;RunConfig&lt;/div&gt;&lt;div style=&quot;font-size:10px;text-align:center;color:#555&quot;&gt;&amp;laquo;dataclass / frozen&amp;raquo;&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ dataset: Path&lt;br&gt;+ mode: str&lt;br&gt;+ enable_intervenor: bool&lt;br&gt;+ feedback_regime: str&lt;br&gt;+ k: int&lt;br&gt;+ decoding: Decoding&lt;br&gt;+ generation_prompt_style: str&lt;br&gt;+ sample_size: int&lt;br&gt;+ seed: int&lt;br&gt;+ generation_cache: Path | None&lt;br&gt;+ mock: bool&lt;br&gt;+ llm_retries: int&lt;br&gt;+ model: str&lt;br&gt;+ run_id: str | None&lt;br&gt;+ runs_root: Path&lt;/div&gt;&lt;hr style=&quot;margin:3px 0&quot;/&gt;&lt;div style=&quot;font-size:11px&quot;&gt;+ llm_mode: str (property)&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=7;overflow=hidden;fillColor=#eef6ff;strokeColor=#5479a5;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="540" width="440" height="500" as="geometry"/>
+        </mxCell>
+        <mxCell id="8" value="inheritance" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=0;strokeColor=#9673a6;fontSize=12;" edge="1" parent="1" source="3" target="2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="9" value="uses" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=open;endFill=0;strokeColor=#5479a5;fontSize=12;" edge="1" parent="1" source="2" target="4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="10" value="records" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=diamond;endFill=1;strokeColor=#5479a5;fontSize=12;" edge="1" parent="1" source="2" target="5">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="11" value="decoding" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=diamond;endFill=1;strokeColor=#5479a5;fontSize=12;" edge="1" parent="1" source="7" target="4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="12" value="Module-level generation APIs (not class methods): client_from_env(...): LLMClient; extract(raw): Extraction; generation_prompt(style, task, definition); build_repair_prompt(...); run_benchmark(cfg)." style="fontFamily=Helvetica;fontSize=14;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;align=left;verticalAlign=middle;spacing=10;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="850" width="1120" height="130" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

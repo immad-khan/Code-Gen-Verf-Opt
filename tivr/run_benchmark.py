@@ -37,14 +37,19 @@ def run(cfg):
     tasks = read_tasks(cfg.dataset)
     digest = sha256_file(cfg.dataset)
     client = client_from_env(cfg.decoding, model=cfg.model, mock=cfg.mock, retries=cfg.llm_retries)
-    verifier = ProjectVerifier()
+    # The benchmark profile blocks on unresolved imports, ERROR-classified
+    # overfitting rules, pytest failures/timeouts, and resource-limit breaches.
+    # mypy/radon/security-style diagnostics remain advisory.
+    verifier = ProjectVerifier(advisory=True, strict_gates=True)
     run_id = cfg.run_id or generate_run_id(cfg.mode, cfg.feedback_regime)
     rd = RunDir.create(cfg.runs_root, run_id, Redactor(os.getenv('TIVR_API_KEY')))
     manifest = Manifest.start(rd, cfg, dataset_sha256=digest, task_count=len(tasks),
                               api_host=client.api_host, taxonomy_version=verifier.definition.version)
 
     def score(task, code, fenced):
-        report = verifier.verify_candidate(code, task['hidden_tests'], had_code_block=fenced)
+        report = verifier.verify_candidate(
+            code, task['hidden_tests'], had_code_block=fenced,
+            verification_spec=task.get('verification'))
         if not report.complete() or (report.gate_passed() and not report.tests_passed):
             raise RuntimeError(f"No complete benchmark verdict for {task['task_id']}")
         return report

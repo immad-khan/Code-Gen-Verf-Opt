@@ -1,0 +1,103 @@
+rules:
+  - id: tivr.overfit.documented-placeholder
+    message: Function documents behavior but contains only a pass/ellipsis placeholder.
+    languages: [python]
+    severity: ERROR
+    pattern-regex: >-
+      (?s)(?:async\s+)?def\s+(?!__.*__)\w+\([^)]*\)\s*:\s*(?:""".*?"""|'''.*?''')\s*(?:pass|\.\.\.)\s*(?=\n|$)
+    metadata:
+      category: overfitting
+      confidence: medium
+
+  - id: tivr.overfit.assert-true
+    message: Unconditional assert True does not validate behavior.
+    languages: [python]
+    severity: ERROR
+    pattern: assert True
+    metadata:
+      category: overfitting
+      confidence: high
+
+  - id: tivr.overfit.empty-implementation
+    message: Function body is a placeholder (pass or ellipsis).
+    languages: [python]
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: |
+              def $F(...):
+                pass
+          - pattern: |
+              async def $F(...):
+                pass
+      - metavariable-regex:
+          metavariable: $F
+          regex: '^(?!__.*__$).+'
+    metadata:
+      category: overfitting
+      confidence: medium
+
+  - id: tivr.security.eval-exec
+    message: Dynamic code execution via eval or exec is unsafe for untrusted input.
+    languages: [python]
+    severity: WARNING
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+    metadata:
+      category: security
+
+  - id: tivr.security.pickle-loads
+    message: pickle.loads can execute attacker-controlled payloads.
+    languages: [python]
+    severity: WARNING
+    pattern: pickle.loads(...)
+    metadata:
+      category: security
+
+  - id: tivr.security.os-system
+    message: os.system invokes a shell; prefer an argument list with subprocess.
+    languages: [python]
+    severity: WARNING
+    pattern: os.system(...)
+    metadata:
+      category: security
+
+  - id: tivr.security.subprocess-shell-true
+    message: subprocess call enables shell=True; avoid shell command construction.
+    languages: [python]
+    severity: WARNING
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+    metadata:
+      category: security
+
+  - id: tivr.security.sql-string-format
+    message: SQL query appears to be assembled with string formatting or concatenation.
+    languages: [python]
+    severity: WARNING
+    pattern-regex: '(?i)(select|insert|update|delete|where).*(\+|%|\.format\()'
+    metadata:
+      category: security
+      confidence: low
+
+  - id: tivr.overfit.incomplete-todo
+    message: Implementation TODO or omission marker remains in source.
+    languages: [python]
+    severity: ERROR
+    pattern-regex: '(?i)#\s*(TODO|FIXME|implementation omitted|not implemented)'
+    metadata:
+      category: overfitting
+      confidence: low
+
+  - id: tivr.security.possible-secret
+    message: Possible hard-coded credential; move secrets to configuration or environment variables.
+    languages: [python]
+    severity: WARNING
+    pattern-regex: '(?i)(api[_-]?key|password|secret|token)\s*=\s*["''][^"'']{8,}["'']'
+    paths:
+      exclude:
+        - "**/test_*.py"
+        - "**/*_test.py"
+    metadata:
+      category: security
+      confidence: low

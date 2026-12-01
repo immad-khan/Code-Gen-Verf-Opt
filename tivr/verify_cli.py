@@ -6,7 +6,9 @@ Usage::
                               [--candidate-module NAME ...]
 
 Runs the four correctness techniques (syntax, imports, tests, runtime) on DIR and
-writes FILE (UTF-8, strict JSON, written atomically)::
+writes FILE (UTF-8, strict JSON, written atomically). Optional mypy/radon/semgrep
+checks can be enabled with ``--advisory``; ``--strict-gates`` also enables blocking
+subprocess import resolution and Semgrep overfitting rules::
 
     {"techniques": {"syntax"|"imports"|"tests"|"runtime": {"status", "complete", "details"}},
      "correctness": [Finding...], "tests_passed": n, "tests_failed": n}
@@ -109,6 +111,10 @@ def _parser() -> argparse.ArgumentParser:
                    dest="candidate_modules",
                    help="dotted name of an LLM-written module (repeatable; "
                         "default: every non-test module)")
+    p.add_argument("--advisory", action="store_true",
+                   help="also run mypy, radon, and Semgrep diagnostics (warnings only)")
+    p.add_argument("--strict-gates", action="store_true",
+                   help="block on subprocess import failures and ERROR overfitting rules")
     return p
 
 
@@ -139,7 +145,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_USAGE
 
     try:
-        verifier = ProjectVerifier(test_timeout_s=timeout, advisory=False)
+        verifier = ProjectVerifier(test_timeout_s=timeout, advisory=args.advisory,
+                                   strict_gates=args.strict_gates)
         report = verifier.verify_project(project, candidates)
         payload = build_report(report)
         _write_atomic(Path(args.out), payload)
