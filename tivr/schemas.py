@@ -36,9 +36,6 @@ STATUS_ERROR = "error"                        # harness crash / timeout; incompl
 TECHNIQUE_STATUSES = (STATUS_PASS, STATUS_FAIL, STATUS_SKIPPED_UPSTREAM,
                       STATUS_NO_TESTS, STATUS_ERROR)
 
-# ---- suites -----------------------------------------------------------
-SUITES = ("hidden", "visible", "none", "project")
-
 # ---- primary states ---------------------------------------------------
 UNMAPPED = "UNMAPPED"
 

@@ -56,7 +56,7 @@ The paper defines **3 primary** and **10 secondary** bug types. Here is the exac
 | C4 | C.4 | Functional Bug | Minors | Incorrect initialization, sub-optimal algorithm, infinite loop |
 
 ### Tasks
-- [ ] **P0-1**: Rewrite `TAXONOMY` dict in [taxonomy.py](file:///d:/Desktop/MACI/files/taxonomy.py) with exact Dou et al. strings
+- [ ] **P0-1**: Rewrite `TAXONOMY` dict in [tivr/taxonomy.py](tivr/taxonomy.py) with exact Dou et al. strings
 - [ ] **P0-2**: Add missing categories (A.2 Incorrect indentation, A.3 Library import error, B.4 Incorrect argument, B.5 Minors, C.2 Hallucination, C.3 I/O format error, C.4 Minors)
 - [ ] **P0-3**: Update `_rules()` mapping functions to correctly route signals to the new IDs
 - [ ] **P0-4**: Update `PRIORITY` ordering to match the paper's severity hierarchy

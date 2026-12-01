@@ -10,10 +10,6 @@ also consumed by the C# conformance test so both mappers stay in lockstep.
 * Meta-tests: every definition rule has a case, an advisory case exists
   (Req. 7.8), and every criterion of 8.1–8.8, 9.1–9.9 and the 10.9 categories
   appears in some case's ``covers`` (Req. 8.10, 9.10, 10.9).
-* ``prompt_cases`` / ``enrichment_cases`` are optional sections; use
-  ``optional_case_params`` to parametrize tests over them (an empty section
-  yields one skipped test instead of a collection error).
-
 **Validates: Requirements 7.8, 8.10, 9.10, 10.9, 18.7**
 """
 from __future__ import annotations
@@ -65,15 +61,6 @@ def fixture_cases(section: str) -> list[dict[str, Any]]:
 
 def _case_id(case: Any, index: int) -> str:
     return str(case.get("id")) if isinstance(case, dict) and case.get("id") else f"case-{index}"
-
-
-def optional_case_params(section: str) -> list[Any]:
-    """Params for an optional section; one skipped param when it is empty."""
-    cases = fixture_cases(section)
-    if not cases:
-        return [pytest.param(None, id=f"{section}-empty",
-                             marks=pytest.mark.skip(reason=f"no {section} in fixture"))]
-    return [pytest.param(c, id=_case_id(c, i)) for i, c in enumerate(cases)]
 
 
 def _mapper_case_params() -> list[Any]:

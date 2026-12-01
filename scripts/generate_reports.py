@@ -123,8 +123,6 @@ def analyze_run(db_path: str, run_id: Optional[str] = None, output_dir: str = "r
             raise ValueError(f"Cannot publish: no generated Round 0 snapshot for {problem['problem_id']}")
 
     # 1. PASS RATES PER BENCHMARK
-    pass_rate_rows = []
-    
     def calc_group_stats(group_problems):
         n = len(group_problems)
         if n == 0:
@@ -338,15 +336,13 @@ def analyze_run(db_path: str, run_id: Optional[str] = None, output_dir: str = "r
 
     # 6. TOKEN & RESOURCE USAGE SUMMARY
     cursor.execute("""
-        SELECT SUM(token_count) as total_tokens, AVG(token_count) as avg_tokens_per_round,
-               SUM(duration_ms) as total_duration_ms, AVG(duration_ms) as avg_duration_per_round
+        SELECT SUM(token_count) as total_tokens
         FROM problem_rounds
         JOIN problem_runs ON problem_rounds.problem_run_id = problem_runs.problem_run_id
         WHERE problem_runs.run_id = ?
     """, (run_id,))
     token_stats = dict(cursor.fetchone() or {})
     total_tok = token_stats.get("total_tokens") or 0
-    avg_tok = token_stats.get("avg_tokens_per_round") or 0.0
     total_ms = sum(p["total_duration_ms"] for p in problems)
     avg_prob_ms = (total_ms / len(problems)) if problems else 0.0
 
