@@ -30,7 +30,7 @@ public class AuthController : ControllerBase
     public record GitHubAuthRequest(string Code, string? RedirectUri);
     public record SendOtpRequest(string Channel, string To, string? Code);
     public record VerifyOtpRequest(string To, string Code);
-    public record SaveApiSettingsRequest(int? UserId, string? Email, string? LlmProvider, string? LlmApiKey, string? LlmModel, string? ApiSettingsJson);
+    public record SaveApiSettingsRequest(Guid? UserId, string? Email, string? LlmProvider, string? LlmApiKey, string? LlmModel, string? ApiSettingsJson);
 
     private static readonly ConcurrentDictionary<string, (string Code, DateTime ExpiresAt, int Attempts)> _otpCache = new();
 
@@ -425,7 +425,7 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> SaveApiSettings([FromBody] SaveApiSettingsRequest req)
     {
         UserEntity? user = null;
-        if (req.UserId.HasValue && req.UserId.Value > 0)
+        if (req.UserId.HasValue && req.UserId.Value != Guid.Empty)
             user = await _db.Users.FirstOrDefaultAsync(u => u.Id == req.UserId.Value);
         else if (!string.IsNullOrWhiteSpace(req.Email))
         {
