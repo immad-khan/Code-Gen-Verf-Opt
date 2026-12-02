@@ -32,6 +32,16 @@ public interface IBenchmarkDatasetService
 
 public class BenchmarkDatasetService : IBenchmarkDatasetService
 {
+    private const string MetamorphicVerificationGuidance = """
+
+        Verification guidance:
+        Preserve every behavior stated by the task, including any explicit metamorphic property.
+        When the task explicitly states a relation such as order invariance, adding zero preserving
+        the result, reversing twice returning the original, commutativity, or element-wise mapping,
+        implement the function so that relation remains true for valid inputs. Do not assume or add
+        properties that are not stated by the task.
+        """;
+
     private readonly string _dataDir;
     private readonly ILockedTestStore _lockedTestStore;
 
@@ -265,7 +275,7 @@ public class BenchmarkDatasetService : IBenchmarkDatasetService
         {
             Benchmark = benchmark,
             ProblemId = problemId,
-            Prompt = prompt,
+            Prompt = prompt + MetamorphicVerificationGuidance,
             Interface = iface,
             TestCount = testCaseCount,
             PreviewTests = preview,

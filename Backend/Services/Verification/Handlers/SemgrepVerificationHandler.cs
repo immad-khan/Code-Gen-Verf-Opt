@@ -7,7 +7,9 @@ namespace Backend.Services.Verification.Handlers;
 
 /// <summary>
 /// Technique 7: Static application security testing (SAST) via Semgrep.
-/// Scans for injection, hardcoded secrets, and OWASP patterns using p/python ruleset.
+/// Scans for injection, hardcoded secrets, and overfitting patterns using the
+/// repository-owned ruleset. Keeping the rules local makes verification work
+/// in offline deployments as well as connected environments.
 /// </summary>
 public class SemgrepVerificationHandler : VerificationHandlerBase
 {
@@ -44,7 +46,18 @@ public class SemgrepVerificationHandler : VerificationHandlerBase
                 return;
             }
 
-            var scanArgs = $"scan --config p/python --metrics=off --json --quiet \"{context.TempDir}\"";
+            var rulesPath = FindLocalRulesPath();
+            if (rulesPath == null)
+            {
+                technique.Status = "SKIP";
+                technique.Details = "Local Semgrep ruleset was not deployed.";
+                sw.Stop();
+                technique.DurationMs = sw.ElapsedMilliseconds;
+                context.AddTechnique(technique);
+                return;
+            }
+
+            var scanArgs = $"scan --config \"{rulesPath}\" --metrics=off --json --quiet \"{context.TempDir}\"";
 
             var (exitCode, stdout, stderr) = await context.RunCommandAsync(
                 semgrepCmd, scanArgs, 30000);
@@ -138,5 +151,21 @@ public class SemgrepVerificationHandler : VerificationHandlerBase
         sw.Stop();
         technique.DurationMs = sw.ElapsedMilliseconds;
         context.AddTechnique(technique);
+    }
+
+    private static string? FindLocalRulesPath()
+    {
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        {
+            var current = new DirectoryInfo(start);
+            while (current != null)
+            {
+                var path = Path.Combine(current.FullName, "tivr", "verification_rules.yaml");
+                if (File.Exists(path)) return path;
+                current = current.Parent;
+            }
+        }
+
+        return null;
     }
 }
