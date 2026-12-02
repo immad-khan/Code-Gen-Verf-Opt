@@ -206,4 +206,147 @@
       </root>
     </mxGraphModel>
   </diagram>
-</mxfile>
+  <diagram id="verification-gates" name="Verification Gates">
+<mxGraphModel dx="3323" dy="1813" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+  <root>
+    <mxCell id="0" />
+    <mxCell id="1" parent="0" />
+    <mxCell id="2" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=3;" value="&lt;b&gt;Start: benchmark task selected&lt;/b&gt;" vertex="1">
+      <mxGeometry height="80" width="480" x="760" y="20" as="geometry" />
+    </mxCell>
+    <mxCell id="3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;Task record&lt;/b&gt;&lt;br&gt;task_id, prompt, hidden_tests, optional verification metadata" vertex="1">
+      <mxGeometry height="90" width="800" x="600" y="150" as="geometry" />
+    </mxCell>
+    <mxCell id="4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;generation_prompt(...)&lt;/b&gt;&lt;br&gt;Prompt contains problem statement only; hidden oracle stays private" vertex="1">
+      <mxGeometry height="90" width="800" x="600" y="290" as="geometry" />
+    </mxCell>
+    <mxCell id="5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;LLM generation / repair response&lt;/b&gt;" vertex="1">
+      <mxGeometry height="70" width="800" x="600" y="430" as="geometry" />
+    </mxCell>
+    <mxCell id="6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;extract(...)&lt;/b&gt;&lt;br&gt;Candidate Python source + code-block status" vertex="1">
+      <mxGeometry height="90" width="800" x="600" y="550" as="geometry" />
+    </mxCell>
+    <mxCell id="7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;ProjectVerifier.verify_candidate(...)&lt;/b&gt;&lt;br&gt;Create temporary solution.py + locked test file" vertex="1">
+      <mxGeometry height="90" width="800" x="600" y="690" as="geometry" />
+    </mxCell>
+    <mxCell id="8" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;1. Syntax / AST parsing&lt;/b&gt;&lt;br&gt;Blocking on syntax error" vertex="1">
+      <mxGeometry height="90" width="800" x="600" y="830" as="geometry" />
+    </mxCell>
+    <mxCell id="9" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;2. Import checks&lt;/b&gt;&lt;br&gt;Static candidate imports + strict subprocess importlib gate" vertex="1">
+      <mxGeometry height="90" width="800" x="600" y="970" as="geometry" />
+    </mxCell>
+    <mxCell id="10" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;3. Pytest baseline + task-authored tests&lt;/b&gt;&lt;br&gt;Hidden suite; optional Hypothesis PBT, metamorphic and validated spec-gap probes" vertex="1">
+      <mxGeometry height="110" width="800" x="600" y="1110" as="geometry" />
+    </mxCell>
+    <mxCell id="11" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;4. Resource checks&lt;/b&gt;&lt;br&gt;Pytest wall timeout + tracemalloc peak; differential worker deadline / RSS limit" vertex="1">
+      <mxGeometry height="110" width="800" x="600" y="1270" as="geometry" />
+    </mxCell>
+    <mxCell id="12" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;5. Static overfit gate&lt;/b&gt;&lt;br&gt;Repository Semgrep rules + narrow AST literal-dispatch check; mypy/radon advisory" vertex="1">
+      <mxGeometry height="110" width="800" x="600" y="1430" as="geometry" />
+    </mxCell>
+    <mxCell id="13" parent="1" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;" value="&lt;b&gt;Trusted reference spec available&lt;br&gt;and callable input grammar&lt;br&gt;supported?&lt;/b&gt;" vertex="1">
+      <mxGeometry height="240" width="680" x="660" y="1590" as="geometry" />
+    </mxCell>
+    <mxCell id="14" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;dashed=1;dashPattern=8 4;spacing=10;" value="&lt;b&gt;No differential probe&lt;/b&gt;&lt;br&gt;(e.g. APPS stdin/stdout without a safe grammar). This is not a differential PASS." vertex="1">
+      <mxGeometry height="120" width="480" x="170" y="1790" as="geometry" />
+    </mxCell>
+    <mxCell id="15" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;Private oracle worker&lt;/b&gt;&lt;br&gt;Hypothesis examples derived from task inputs; invalid reference inputs filtered; require ≥10 valid generated cases" vertex="1">
+      <mxGeometry height="140" width="560" x="1470" y="1790" as="geometry" />
+    </mxCell>
+    <mxCell id="16" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;Candidate worker&lt;/b&gt;&lt;br&gt;Receives generated arguments only—never reference source or expected outputs" vertex="1">
+      <mxGeometry height="110" width="560" x="1470" y="2010" as="geometry" />
+    </mxCell>
+    <mxCell id="17" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;Compare outputs&lt;/b&gt;&lt;br&gt;Repository equivalence rules; mismatch / timeout / resource excess blocks" vertex="1">
+      <mxGeometry height="110" width="560" x="1470" y="2200" as="geometry" />
+    </mxCell>
+    <mxCell id="18" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;spacing=10;" value="&lt;b&gt;TaxonomyMapper + VerificationReport&lt;/b&gt;&lt;br&gt;Aggregate blocking findings, advisory signals, gate completeness and diagnoses" vertex="1">
+      <mxGeometry height="110" width="800" x="600" y="2390" as="geometry" />
+    </mxCell>
+    <mxCell id="19" parent="1" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;" value="&lt;b&gt;All required gates complete&lt;br&gt;and zero blocking findings?&lt;/b&gt;" vertex="1">
+      <mxGeometry height="220" width="600" x="700" y="2570" as="geometry" />
+    </mxCell>
+    <mxCell id="20" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=4;spacing=10;" value="&lt;b&gt;PASS&lt;/b&gt;&lt;br&gt;Store/score candidate" vertex="1">
+      <mxGeometry height="90" width="420" x="1550" y="2635" as="geometry" />
+    </mxCell>
+    <mxCell id="21" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=20;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=4;dashed=1;dashPattern=8 4;spacing=10;" value="&lt;b&gt;FAIL or UNVERIFIED&lt;/b&gt;&lt;br&gt;Strict benchmark fails closed; map feedback and repair up to configured K" vertex="1">
+      <mxGeometry height="120" width="600" x="700" y="2860" as="geometry" />
+    </mxCell>
+    <mxCell id="22" edge="1" parent="1" source="2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="3" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="23" edge="1" parent="1" source="3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="4" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="24" edge="1" parent="1" source="4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="5" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="25" edge="1" parent="1" source="5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="6" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="26" edge="1" parent="1" source="6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="7" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="27" edge="1" parent="1" source="7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="8" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="28" edge="1" parent="1" source="8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="9" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="29" edge="1" parent="1" source="9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="10" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="30" edge="1" parent="1" source="10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="11" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="31" edge="1" parent="1" source="11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="12" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="32" edge="1" parent="1" source="12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="13" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="33" edge="1" parent="1" source="13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=20;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="14" value="&lt;b&gt;No&lt;/b&gt;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="34" edge="1" parent="1" source="13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=20;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="15" value="&lt;b&gt;Yes&lt;/b&gt;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="35" edge="1" parent="1" source="15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="16" value="Inputs only">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="85" as="offset" />
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="36" edge="1" parent="1" source="16" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="17" value="Candidate outputs">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="120" as="offset" />
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="37" edge="1" parent="1" source="17" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="18" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="38" edge="1" parent="1" source="14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;dashed=1;dashPattern=8 4;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="18" value="Not applicable;&lt;br&gt;other gates still decide">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="39" edge="1" parent="1" source="18" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="19" value="">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="40" edge="1" parent="1" source="19" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=20;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="20" value="&lt;b&gt;Yes&lt;/b&gt;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="41" edge="1" parent="1" source="19" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="21" value="&lt;b&gt;No / unverified&lt;/b&gt;">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="105" as="offset" />
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="42" edge="1" parent="1" source="21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;endSize=8;strokeColor=#000000;strokeWidth=2;dashed=1;dashPattern=8 4;fontFamily=Helvetica;fontSize=18;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="5" value="Repair iteration&lt;br&gt;(bounded K)">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint y="-120" as="offset" />
+        <Array as="points">
+          <mxPoint x="70" y="2920" />
+          <mxPoint x="70" y="465" />
+        </Array>
+      </mxGeometry>
+    </mxCell>
+  </root>
+</mxGraphModel>
+    </diagram>
+  </mxfile>

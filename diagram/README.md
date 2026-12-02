@@ -4,7 +4,7 @@ These editable, monochrome diagrams describe the complete VeriFlow application: 
 
 ## Diagram index
 
-- `verification_workflow.drawio` — complete user workflow from prompt or benchmark selection through code generation, locked verification, repair, optional Pyodide optimization, locked re-verification, and final reporting.
+- `verification_workflow.drawio` — complete user workflow from prompt or benchmark selection through code generation, locked verification, repair, optional Pyodide optimization, locked re-verification, and final reporting; its second page details verification gates and outcomes.
 - `verification_architecture.drawio` — system components and boundaries: browser workbench, API/services, LLM providers, server-side verification, Pyodide worker, benchmark tooling, and persistence/configuration.
 - `verification_pipeline.drawio` — ordered correctness gates and the conditional performance-optimization/retest path.
 - `verification_sequence.drawio` — end-to-end request/response sequence, with the locked suite retained for the optimizer retest.
