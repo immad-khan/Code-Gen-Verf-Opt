@@ -10,6 +10,7 @@ import {
   ApiSettings
 } from '../types';
 import { VerificationResponse } from '../services/verificationService';
+import { summarizePassingRate, summarizeVerificationScore } from '../lib/verificationSummary';
 import {
   Sparkles,
   ArrowLeft,
@@ -44,6 +45,7 @@ interface Step4OptimizationProps {
   ) => void;
   onBackToVerification: () => void;
   onApplyRepairedCode?: (files: GeneratedCodeFile[]) => void;
+  onProceedToOptimizer?: () => void;
   forcedIteration?: number;
   title?: string;
   stepBadge?: string;
@@ -63,6 +65,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   onRunOptimization,
   onBackToVerification,
   onApplyRepairedCode,
+  onProceedToOptimizer,
   forcedIteration,
   title,
   stepBadge,
@@ -116,7 +119,19 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   }, [forcedIteration, iterations.length]);
 
   const runResult = activeOptResult?.runResult;
-  const measuredPassRate = (total?: number, rate?: number) => total && rate != null ? `${Math.round(rate)}%` : 'N/A';
+  const measuredPassingRate = (total?: number, rate?: number) => total && rate != null ? `${Math.round(rate)}%` : 'N/A';
+  const r0VerificationScore = summarizeVerificationScore(
+    backendVerification ??
+      (runResult?.rounds[0]?.techniqueStatuses
+        ? ({ techniques: runResult.rounds[0].techniqueStatuses } as VerificationResponse)
+        : null),
+  );
+  const finalVerificationScore = summarizeVerificationScore(
+    (iterations.at(-1)?.reVerification as VerificationResponse | undefined) ??
+      (runResult?.rounds.at(-1)?.techniqueStatuses
+        ? ({ techniques: runResult.rounds.at(-1)!.techniqueStatuses } as VerificationResponse)
+        : null),
+  );
   const isRepairSkipped = Boolean(activeOptResult?.repairSkipped || runResult?.repairSkipped);
   const snapshotRate = (before: number, after: number) => before > 0 ? `${Math.round((Math.max(0, before - after) / before) * 100)}%` : 'N/A';
 
@@ -200,7 +215,18 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
               onClick={() => onApplyRepairedCode(currentIteration.repairedFiles)}
               className="btn-primary px-4 py-2 text-sm font-medium transition flex items-center gap-2 cursor-pointer shadow-[0_4px_14px_rgba(124,58,237,0.4)]"
             >
-              <Check className="w-4 h-4" /> Apply Repaired Code
+              <Check className="w-4 h-4" />
+              {(currentIteration.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict === 'VERIFIED'
+                ? 'Apply & Optimize (Step 7) →'
+                : 'Apply Repaired Code'}
+            </button>
+          )}
+          {onProceedToOptimizer && backendVerification?.overallVerdict === 'VERIFIED' && !currentIteration?.repairedFiles?.length && (
+            <button
+              onClick={onProceedToOptimizer}
+              className="btn-primary px-4 py-2 text-sm font-medium transition flex items-center gap-2 cursor-pointer shadow-[0_4px_14px_rgba(124,58,237,0.4)]"
+            >
+              <Sparkles className="w-4 h-4" /> Proceed to Step 7 (Optimize) →
             </button>
           )}
         </div>
@@ -513,14 +539,24 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
 
       {/* Repair Skipped Banner (Requirement 4) */}
       {isRepairSkipped && (
-        <div className="card p-5 border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-3 text-emerald-300 text-sm">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-          <div>
-            <div className="font-bold text-emerald-200">Repair skipped</div>
-            <div className="text-xs text-emerald-300/80 mt-0.5">
-              No confirmed failing program to repair. Round 0 verdict: {summary?.initialVerdict ?? 'NOT_VERIFIED'}.
+        <div className="card p-5 border border-emerald-500/30 bg-emerald-500/10 flex flex-wrap items-center justify-between gap-3 text-emerald-900 text-sm">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <div>
+              <div className="font-bold text-emerald-900">Repair skipped — baseline already passes</div>
+              <div className="text-xs text-emerald-800/85 mt-0.5">
+                No confirmed failing program to repair (Round 0 verdict: {summary?.initialVerdict ?? 'VERIFIED'}). Proceed to Step 7 to run AST &amp; runtime optimization.
+              </div>
             </div>
           </div>
+          {onProceedToOptimizer && (
+            <button
+              onClick={onProceedToOptimizer}
+              className="btn-primary px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Open Step 7 Optimizer →
+            </button>
+          )}
         </div>
       )}
 
@@ -552,40 +588,54 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
         <>
           {/* Top 4 Key Metric Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            {/* Card 1: Program repair outcome (single run) */}
+            {/* Card 1: Verification Score & Program Verdict */}
             <div className="card p-5 flex flex-col justify-between min-h-[170px] relative overflow-hidden">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[color:var(--color-ink-muted)] uppercase tracking-wider">
-                  Program status after {iterations.length} repair iteration(s)
+                  Verification Score
                 </span>
                 <TrendingUp className="w-4 h-4 text-emerald-400" />
               </div>
               <div>
-                <div className="text-3xl font-extrabold text-[color:var(--color-ink)]">
-                  {summary?.finalVerdict || (isRepairSkipped ? 'NOT RUN' : '—')}
+                <div className="flex items-baseline gap-2">
+                  {r0VerificationScore.score != null && (
+                    <span className="text-lg text-[color:var(--color-ink-muted)] line-through">
+                      {r0VerificationScore.score}%
+                    </span>
+                  )}
+                  <span className="text-3xl font-extrabold text-[color:var(--color-ink)]">
+                    {finalVerificationScore.score != null
+                      ? `${r0VerificationScore.score != null ? '→ ' : ''}${finalVerificationScore.score}%`
+                      : (summary?.finalVerdict || (isRepairSkipped ? 'NOT RUN' : '—'))}
+                  </span>
                 </div>
-                <div className="text-[11px] text-[color:var(--color-brand-soft)] mt-1 font-medium flex items-center gap-1">
-                  <span>Per-task result from locked pytest verification; not a paper aggregate rate.</span>
+                <div className="text-[11px] text-[color:var(--color-ink-muted)] mt-1 font-medium">
+                  Final verdict: <span className="font-bold text-[color:var(--color-ink)]">{summary?.finalVerdict || (isRepairSkipped ? 'NOT RUN' : '—')}</span>
+                  {finalVerificationScore.evaluated > 0
+                    ? ` · ${finalVerificationScore.passed}/${finalVerificationScore.evaluated} non-unit-test checks passed`
+                    : ''}
                 </div>
               </div>
-
+              <div className="text-[11px] text-[color:var(--color-brand-soft)] font-medium">
+                Score across all checks other than unit tests (AST, imports, runtime, mypy, radon, semgrep &amp; probes).
+              </div>
             </div>
 
-            {/* Card 2: Pass Rate Delta */}
+            {/* Card 2: Unit Test Passing Rate */}
             <div className="card p-5 flex flex-col justify-between min-h-[170px]">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[color:var(--color-ink-muted)] uppercase tracking-wider">
-                  Pass Rate Progression
+                  Passing Rate
                 </span>
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               </div>
               <div>
                 <div className="flex items-baseline gap-2">
                   <span className="text-lg text-[color:var(--color-ink-muted)] line-through">
-                    {measuredPassRate(runResult?.rounds[0]?.testsSummary.total, summary?.initialPassRate ?? backendVerification?.metrics.passRate)}
+                    {measuredPassingRate(runResult?.rounds[0]?.testsSummary.total ?? backendVerification?.metrics.totalTests, summary?.initialPassRate ?? backendVerification?.metrics.passRate)}
                   </span>
                   <span className="text-3xl font-extrabold text-emerald-400">
-                    → {measuredPassRate(runResult?.rounds.at(-1)?.testsSummary.total, summary?.finalPassRate)}
+                    → {measuredPassingRate(runResult?.rounds.at(-1)?.testsSummary.total ?? iterations.at(-1)?.reVerification?.metrics?.totalTests, summary?.finalPassRate)}
                   </span>
                 </div>
                 <div className="text-[11px] text-[color:var(--color-ink-muted)] mt-1 flex items-center gap-1.5">
@@ -598,13 +648,13 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                   </span>
                 </div>
                 <div className="mt-2 text-[10px] text-[color:var(--color-ink-muted)]">
-                  R0: {runResult?.rounds.find(round => round.roundIndex === 0)?.testsSummary.passed ?? '—'}/{runResult?.rounds.find(round => round.roundIndex === 0)?.testsSummary.total ?? '—'} items
+                  R0: {runResult?.rounds.find(round => round.roundIndex === 0)?.testsSummary.passed ?? backendVerification?.metrics.passedTests ?? '—'}/{runResult?.rounds.find(round => round.roundIndex === 0)?.testsSummary.total ?? backendVerification?.metrics.totalTests ?? '—'} unit tests
                   {' → '}
-                  R{iterations.length}: {runResult?.rounds.at(-1)?.testsSummary.passed ?? '—'}/{runResult?.rounds.at(-1)?.testsSummary.total ?? '—'} items
+                  R{iterations.length}: {runResult?.rounds.at(-1)?.testsSummary.passed ?? iterations.at(-1)?.reVerification?.metrics?.passedTests ?? '—'}/{runResult?.rounds.at(-1)?.testsSummary.total ?? iterations.at(-1)?.reVerification?.metrics?.totalTests ?? '—'} unit tests
                 </div>
               </div>
               <div className="text-[11px] text-[color:var(--color-ink-muted)]">
-                Pass rate = passed locked pytest items / all collected locked pytest items. Skipped/error items are not passes; advisory tools are excluded.
+                Passing rate = passed locked unit tests / all collected locked unit tests. Skipped/error items are not passes.
               </div>
             </div>
 
@@ -892,8 +942,9 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                       Net finding-count reduction: {currentIteration.bugsFixedThisIteration} · {currentIteration.bugsRemainingAfter} finding(s) after verification
                     </div>
                     <div className="mt-1 text-xs text-[color:var(--color-ink-muted)]">
-                      Locked pytest outcome: {currentIteration.reVerification?.overallVerdict || 'not available'}
-                      {' · '}{currentIteration.reVerification?.metrics?.passedTests ?? '—'}/{currentIteration.reVerification?.metrics?.totalTests ?? '—'} items passed
+                      Verdict: {currentIteration.reVerification?.overallVerdict || 'not available'}
+                      {' · '}Passing Rate: {summarizePassingRate(currentIteration.reVerification).rate != null ? `${summarizePassingRate(currentIteration.reVerification).rate}%` : '—'} ({currentIteration.reVerification?.metrics?.passedTests ?? '—'}/{currentIteration.reVerification?.metrics?.totalTests ?? '—'} unit tests)
+                      {' · '}Verification Score: {summarizeVerificationScore(currentIteration.reVerification).score != null ? `${summarizeVerificationScore(currentIteration.reVerification).score}%` : '—'}
                       {currentIteration.reVerification?.metrics?.skippedTests > 0 ? ` · ${currentIteration.reVerification.metrics.skippedTests} skipped` : ''}
                       {currentIteration.reVerification?.metrics?.errorTests > 0 ? ` · ${currentIteration.reVerification.metrics.errorTests} errors` : ''}
                     </div>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AIResultData } from '../types';
 import { VerificationResponse } from '../services/verificationService';
 import { parsePytestCaseLogs } from '../lib/pytestLog';
-import { summarizeVerificationScore } from '../lib/verificationSummary';
+import { summarizePassingRate, summarizeVerificationScore } from '../lib/verificationSummary';
 import {
   ArrowLeft, AlertTriangle, Info,
   Terminal, BarChart2, ChevronDown, ChevronUp, Sparkles, CheckCircle2, HelpCircle, RefreshCw, XCircle,
@@ -41,6 +41,7 @@ interface Step3VerificationProps {
   nextButtonLabel?: string;
   prompt?: string;
   automaticOptimizer?: { status: string; message: string };
+  onOpenOptimizer?: () => void;
 }
 
 export const Step3Verification: React.FC<Step3VerificationProps> = ({
@@ -57,6 +58,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
   nextButtonLabel = 'Proceed to Optimization →',
   prompt,
   automaticOptimizer,
+  onOpenOptimizer,
 }) => {
   const [showDetailedLogs, setShowDetailedLogs] = useState(false);
   const [showPytestDetails, setShowPytestDetails] = useState(false);
@@ -129,9 +131,10 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
   const showNotVerified = !isFullyVerified;
   
   // Real metrics calculated directly from backend verification results
-  const passRate = m?.totalTests ? Math.round(m.passRate) : null;
-  const passedTests = m?.passedTests ?? null;
-  const totalTests = m?.totalTests ?? null;
+  const passingSummary = summarizePassingRate(backendVerification);
+  const passingRate = passingSummary.rate;
+  const passedTests = passingSummary.passed;
+  const totalTests = passingSummary.total;
   const verificationScore = summarizeVerificationScore(backendVerification);
   const score = verificationScore.score;
   const pytestTechnique = backendVerification?.techniques.find(t => t.id === 3);
@@ -317,9 +320,9 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
       {/* Top Row: 4 Metric Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
         
-        {/* Card 1: Verification Score */}
+        {/* Card 1: Verification Score (all non-unit-test checks) */}
         <div className="card p-5 flex flex-col items-center justify-between text-center min-h-[220px]">
-          <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">Pipeline Checks</h3>
+          <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">Verification Score</h3>
           
           <div className="relative flex flex-col items-center justify-center my-2">
             <svg className="w-36 h-20 overflow-visible" viewBox="0 0 160 90">
@@ -343,7 +346,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             </svg>
             <div className="absolute bottom-0 flex flex-col items-center">
               <span className={`text-2xl font-extrabold ${scoreColor}`}>
-                {backendVerification ? `${verificationScore.passed}/${verificationScore.evaluated}` : (isVerifying ? '...' : '—')}
+                {score != null ? `${score}%` : (isVerifying ? '...' : '--%')}
               </span>
             </div>
           </div>
@@ -352,7 +355,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             <p className="text-xs font-semibold">
               {backendVerification ? (
                 <span className={isFullyVerified ? 'text-emerald-800' : 'text-rose-800'}>
-                  {backendVerification.overallVerdict} · {verificationScore.passed}/{verificationScore.evaluated} pipeline checks PASS
+                  {backendVerification.overallVerdict} · {verificationScore.passed}/{verificationScore.evaluated} checks passed
                 </span>
               ) : (
                 <span className="text-[color:var(--color-ink-muted)]">
@@ -360,7 +363,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 </span>
               )}
             </p>
-            <p className="mt-1 text-[10px] leading-tight text-[color:var(--color-ink-muted)]">PASS count / returned pipeline checks; advisory probes and pytest item rate are separate.</p>
+            <p className="mt-1 text-[10px] leading-tight text-[color:var(--color-ink-muted)]">Score across all non-unit-test checks (AST, imports, runtime, mypy, radon, semgrep, resource &amp; independent checks).</p>
             {backendVerification?.verdictDiagnostics?.length ? (
               <ul className="mt-2 space-y-1 text-[10px] leading-snug text-[color:var(--color-ink-muted)]" aria-label="Final verdict diagnostics">
                 {backendVerification.verdictDiagnostics.map((diagnostic, index) => (
@@ -374,27 +377,38 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 ['rejected', 'unavailable'].includes(automaticOptimizer.status) ? 'border-amber-300 bg-amber-50 text-amber-950' :
                 'border-blue-200 bg-blue-50 text-blue-950'
               }`} role={['checking', 'running'].includes(automaticOptimizer.status) ? 'status' : 'note'}>
-                <div className="font-semibold">Python optimizer · {automaticOptimizer.status}</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-semibold">Python optimizer · {automaticOptimizer.status}</div>
+                  {onOpenOptimizer && (
+                    <button
+                      type="button"
+                      onClick={onOpenOptimizer}
+                      className="shrink-0 rounded-md border border-current/25 bg-white/70 px-2 py-0.5 text-[10.5px] font-semibold hover:bg-white transition cursor-pointer"
+                    >
+                      Step 7 Workbench →
+                    </button>
+                  )}
+                </div>
                 <p className="mt-1 leading-relaxed">{automaticOptimizer.message}</p>
               </div>
             )}
           </div>
         </div>
 
-        {/* Card 2: Coverage / Tests Statistics */}
+        {/* Card 2: Unit Test Passing Rate */}
         <div className="card p-5 flex flex-col items-center justify-between text-center min-h-[220px]">
-          <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">Locked unit tests (pytest)</h3>
+          <h3 className="text-sm font-semibold text-[color:var(--color-ink)]">Passing Rate</h3>
           
           <div className="my-auto">
             <div className={`text-4xl font-extrabold tracking-tight ${hasResult ? 'text-blue-500' : 'text-gray-500'}`}>
-              {passRate != null ? `${passRate}%` : '--%'}
+              {passingRate != null ? `${passingRate}%` : '--%'}
             </div>
             <div className="text-xs font-medium text-[color:var(--color-ink-muted)] mt-2">
-              {hasResult ? 'Pytest item pass rate' : 'Execution Status'}
+              {hasResult ? 'Locked unit tests (pytest)' : 'Execution Status'}
             </div>
             <div className="text-xs text-[color:var(--color-ink-faint)] mt-0.5">
               {passedTests != null && totalTests != null
-                ? `${passedTests}/${totalTests} collected pytest items passed`
+                ? `${passedTests}/${totalTests} unit tests passed`
                 : (isVerifying ? 'Running test runner...' : 'No test results')}
             </div>
           </div>
@@ -559,7 +573,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
             <div>
               <h3 className="text-sm font-bold text-[color:var(--color-ink)]">Locked pytest item results</h3>
               <p className="text-xs text-[color:var(--color-ink-muted)] mt-1">
-                Pass rate = {passedTests ?? 0} passing items / {totalTests ?? 0} collected items. Skips, errors and deselected items do not count as passes.
+                Passing rate = {passedTests ?? 0} passing items / {totalTests ?? 0} collected unit tests. Skips, errors and deselected items do not count as passes.
               </p>
             </div>
             <button type="button" onClick={() => setShowPytestDetails(false)} className="text-xs underline cursor-pointer">Close</button>
@@ -610,7 +624,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
               </span>
             </div>
             <p className="text-xs text-[color:var(--color-ink-muted)] mt-1">
-              Prompt examples and randomized type-based fuzzing are advisory only. They are not counted as pytest items and never change the pytest pass rate.
+              Prompt examples and randomized type-based fuzzing contribute to the Verification Score; they are not counted as unit tests and never change the unit-test Passing Rate.
             </p>
           </div>
         </div>

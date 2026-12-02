@@ -1,4 +1,4 @@
-export type SessionUser = { name: string; email: string; phone?: string };
+export type SessionUser = { id?: number; name: string; email: string; phone?: string };
 export type OtpChannel = "sms" | "email";
 export type Provider = "github" | "google";
 export type AuthVia = OtpChannel | Provider;

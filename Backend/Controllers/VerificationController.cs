@@ -179,7 +179,7 @@ public class VerificationController : ControllerBase
 
         response.VerdictDiagnostics.Clear();
         response.VerdictDiagnostics.Add(
-            $"Locked pytest item pass rate: {response.Metrics.PassedTests}/{response.Metrics.TotalTests} ({response.Metrics.PassRate:0.0}%). Final verdict: {response.OverallVerdict}.");
+            $"Passing rate (locked unit tests): {response.Metrics.PassedTests}/{response.Metrics.TotalTests} ({response.Metrics.PassRate:0.0}%). Final verdict: {response.OverallVerdict}.");
         var nonPassingGates = gates.Where(t => t.Status is "FAIL" or "ERROR" ||
             mandatoryIds.Contains(t.Id) && t.Status != "PASS").ToList();
         if (nonPassingGates.Count > 0)
@@ -189,7 +189,7 @@ public class VerificationController : ControllerBase
                 var detail = string.IsNullOrWhiteSpace(gate.Details) ? "No additional detail." : gate.Details;
                 response.VerdictDiagnostics.Add($"{gate.Name}: {gate.Status} — {detail}");
             }
-            response.VerdictDiagnostics.Add("The locked-test pass rate is not the final verdict: blocking correctness gates can independently fail, error, or remain incomplete.");
+            response.VerdictDiagnostics.Add("The unit-test passing rate is separate from the verification score and final verdict: blocking correctness gates can independently fail, error, or remain incomplete.");
         }
         else if (response.OverallVerdict != "VERIFIED")
         {
