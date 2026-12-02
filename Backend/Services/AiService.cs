@@ -14,8 +14,7 @@ public class AiService : ILlmClient
 {
     public const string GenerationSystemPrompt = """
         Write a Python solution for the task below. Use the exact function name and
-        signature given. Standard library only unless the task says otherwise.
-        Do NOT write tests. Return only the code in one ```python block.
+        signature given.. Return only the code in one ```python block.
         """;
 
     public const string InterfaceSystemPrompt = """
