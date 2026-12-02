@@ -119,18 +119,6 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
 
   const runResult = activeOptResult?.runResult;
   const measuredPassingRate = (total?: number, rate?: number) => total && rate != null ? `${Math.round(rate)}%` : 'N/A';
-  const r0VerificationScore = summarizeVerificationScore(
-    backendVerification ??
-      (runResult?.rounds[0]?.techniqueStatuses
-        ? ({ techniques: runResult.rounds[0].techniqueStatuses } as VerificationResponse)
-        : null),
-  );
-  const finalVerificationScore = summarizeVerificationScore(
-    (iterations.at(-1)?.reVerification as VerificationResponse | undefined) ??
-      (runResult?.rounds.at(-1)?.techniqueStatuses
-        ? ({ techniques: runResult.rounds.at(-1)!.techniqueStatuses } as VerificationResponse)
-        : null),
-  );
   const selectedIteration = activeTab > 0 ? iterations.find(it => it.iterationNumber === activeTab) : undefined;
   const selectedVerification = selectedIteration?.reVerification as VerificationResponse | undefined;
   const previousVerification = activeTab > 1
@@ -224,6 +212,18 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                 ))}
               </div>
             )}
+            {onApplyRepairedCode && currentIteration?.repairedFiles?.length && !onProceedNext && (
+              <button
+                type="button"
+                onClick={() => onApplyRepairedCode(currentIteration.repairedFiles)}
+                className="btn-primary px-3 py-1.5 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer shadow-[0_4px_14px_rgba(124,58,237,0.35)]"
+              >
+                <Check className="w-3.5 h-3.5" />
+                {(currentIteration.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict === 'VERIFIED'
+                  ? 'Apply & Optimize (Step 7) →'
+                  : 'Apply Repaired Code'}
+              </button>
+            )}
           </div>
           <p className="text-xs text-[color:var(--color-ink-muted)] mt-1">
             Run one self-critique repair at a time. Review each verified snapshot before deciding whether to start the next iteration.
@@ -249,17 +249,6 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
             </button>
           )}
 
-          {onApplyRepairedCode && currentIteration?.repairedFiles && currentIteration.repairedFiles.length > 0 && !onProceedNext && (
-            <button
-              onClick={() => onApplyRepairedCode(currentIteration.repairedFiles)}
-              className="btn-primary px-4 py-2 text-sm font-medium transition flex items-center gap-2 cursor-pointer shadow-[0_4px_14px_rgba(124,58,237,0.4)]"
-            >
-              <Check className="w-4 h-4" />
-              {(currentIteration.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict === 'VERIFIED'
-                ? 'Apply & Optimize (Step 7) →'
-                : 'Apply Repaired Code'}
-            </button>
-          )}
           {onProceedToOptimizer && backendVerification?.overallVerdict === 'VERIFIED' && !currentIteration?.repairedFiles?.length && (
             <button
               onClick={onProceedToOptimizer}
