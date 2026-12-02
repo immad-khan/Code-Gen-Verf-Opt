@@ -54,6 +54,12 @@ def generate_metamorphic_tests(spec: list[dict[str, Any]] | None) -> str | None:
             a, b = names
             lines += ["@settings(max_examples=100, deadline=None)", f"@given({decorator})",
                       f"def test_mr_{i}({a}, {b}):", f"    assert solution.{fn}({a}, {b}) == solution.{fn}({b}, {a})", ""]
+        elif kind == "list_concatenation_homomorphism" and len(names) == 1 and args[names[0]] == "list_int":
+            x = names[0]
+            lines += ["@settings(max_examples=100, deadline=None)",
+                      f"@given(left={_STRATEGIES['list_int']}, right={_STRATEGIES['list_int']})",
+                      f"def test_mr_{i}(left, right):",
+                      f"    assert solution.{fn}(left + right) == solution.{fn}(left) + solution.{fn}(right)", ""]
         else:
             return None
     return "\n".join(lines) + "\n"

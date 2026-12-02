@@ -54,6 +54,7 @@ export interface VerificationResponse {
   totalDurationMs: number;
   metrics: CodeMetrics;
   independentChecks?: IndependentChecksResult;
+  verdictDiagnostics?: string[];
 }
 
 export async function runBackendVerification(

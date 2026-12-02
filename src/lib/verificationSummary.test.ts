@@ -17,7 +17,7 @@ describe('summarizeVerificationScore', () => {
       ] as VerificationResponse['techniques'],
       independentChecks: {
         promptExamples: { executed: true, totalExamples: 2, passedExamples: 2, failedExamples: 0, examples: [], warnings: [] },
-        fuzzCheck: { executed: true, inputsTried: 50, successfulCalls: 50, hasUnexpectedException: false, expectedRejections: 0, expectedExceptionCount: 0, expectedExceptions: [], unexpectedExceptionCount: 0, unexpectedExceptions: [], hasWrongReturnType: false, wrongReturnTypeCount: 0, returnTypeChecked: true, expectedReturnType: 'int', observedReturnTypes: ['int'], slowCallCount: 0, durationThresholdMs: 1000, maxDurationMs: 10, hasTimeout: false, timedOut: false, harnessError: null, warnings: [] },
+        fuzzCheck: { executed: true, inputsTried: 50, successfulCalls: 50, hasUnexpectedException: false, expectedRejections: 0, expectedExceptionCount: 0, expectedExceptions: [], unexpectedExceptionCount: 0, unexpectedExceptions: [], hasWrongReturnType: false, wrongReturnTypeCount: 0, returnTypeChecked: true, expectedReturnType: 'int', observedReturnTypes: ['int'], slowCallCount: 0, durationThresholdMs: 1000, inputTypeSource: 'declared annotations', maxDurationMs: 10, hasTimeout: false, timedOut: false, harnessError: null, warnings: [] },
         allWarnings: [],
       },
     }));

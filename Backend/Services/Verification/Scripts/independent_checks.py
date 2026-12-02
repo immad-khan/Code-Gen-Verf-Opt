@@ -68,7 +68,7 @@ def extract_prompt_examples(prompt: str, func_name: str) -> List[Dict[str, str]]
 
     # 3. Direct equality / arrow pattern: func(args) == expected or func(args) -> expected
     eq_pattern = re.compile(
-        rf"({re.escape(func_name)}\s*\([^)]*\))\s*(?:==|->)\s*([^\n,;\)]+)",
+        rf"({re.escape(func_name)}\s*\([^)]*\))\s*(?:==|->)\s*([^\n;]+)",
         re.MULTILINE
     )
     for m in eq_pattern.finditer(prompt):
@@ -224,6 +224,67 @@ def extract_signature_info(func_obj: Any, signature_str: Optional[str] = None) -
     return param_types, return_type
 
 
+def _type_from_literal(value: Any) -> Optional[str]:
+    """Infer a narrow type from an explicit prompt literal; never invent a domain."""
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, int):
+        return "int"
+    if isinstance(value, float):
+        return "float"
+    if isinstance(value, str):
+        return "str"
+    if isinstance(value, list) and value:
+        element_types = {_type_from_literal(item) for item in value}
+        if len(element_types) == 1 and None not in element_types:
+            return f"list[{next(iter(element_types))}]"
+    if isinstance(value, tuple) and value and all(isinstance(item, int) and not isinstance(item, bool) for item in value):
+        return "tuple[int, ...]"
+    if isinstance(value, dict) and value and all(isinstance(key, str) for key in value):
+        value_types = {_type_from_literal(item) for item in value.values()}
+        if value_types == {"int"}:
+            return "dict[str, int]"
+    return None
+
+
+def infer_prompt_types(func_obj: Any, prompt: str) -> Tuple[Dict[str, str], Optional[str]]:
+    """Infer only from literal call arguments and expected values explicitly in examples."""
+    try:
+        import inspect
+        parameters = list(inspect.signature(func_obj).parameters)
+    except Exception:
+        return {}, None
+
+    observed: Dict[str, set[str]] = {}
+    return_types: set[str] = set()
+    for example in extract_prompt_examples(prompt, getattr(func_obj, "__name__", "")):
+        try:
+            call = ast.parse(example["input"], mode="eval").body
+            if not isinstance(call, ast.Call):
+                continue
+            for index, argument in enumerate(call.args):
+                if index >= len(parameters):
+                    break
+                inferred = _type_from_literal(ast.literal_eval(argument))
+                if inferred:
+                    observed.setdefault(parameters[index], set()).add(inferred)
+            for keyword in call.keywords:
+                if keyword.arg:
+                    inferred = _type_from_literal(ast.literal_eval(keyword.value))
+                    if inferred:
+                        observed.setdefault(keyword.arg, set()).add(inferred)
+            expected = _type_from_literal(ast.literal_eval(example["expected"]))
+            if expected:
+                return_types.add(expected)
+        except (SyntaxError, ValueError, TypeError):
+            continue
+
+    # Conflicting examples are not sufficient evidence for a single strategy.
+    params = {name: next(iter(types)) for name, types in observed.items() if len(types) == 1}
+    result_type = next(iter(return_types)) if len(return_types) == 1 else None
+    return params, result_type
+
+
 def extract_allowed_exceptions(prompt: str, docstring: str) -> List[str]:
     """Finds expected exception types explicitly mentioned in prompt or docstring."""
     allowed: List[str] = []
@@ -261,7 +322,8 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
         "expectedExceptions": [], "slowCallCount": 0,
         "durationThresholdMs": 1000, "maxDurationMs": 0,
         "hasTimeout": False, "timedOut": False,
-        "harnessError": None, "failureDetails": "", "warnings": []
+        "harnessError": None, "inputTypeSource": None,
+        "failureDetails": "", "warnings": []
     }
     if not HAS_HYPOTHESIS:
         empty["failureDetails"] = "Hypothesis is not installed; fuzz check did not run."
@@ -269,6 +331,22 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
         return empty
 
     param_types, return_type = extract_signature_info(func_obj, signature_str)
+    prompt_param_types, prompt_return_type = infer_prompt_types(func_obj, prompt)
+    inferred_parameters: List[str] = []
+    for name, hint in prompt_param_types.items():
+        if name not in param_types:
+            param_types[name] = hint
+            inferred_parameters.append(name)
+    if return_type is None and prompt_return_type is not None:
+        return_type = prompt_return_type
+
+    strategy_sources = []
+    if any(name not in inferred_parameters for name in param_types):
+        strategy_sources.append("declared annotations")
+    if inferred_parameters:
+        strategy_sources.append("literal prompt examples")
+    input_type_source = " + ".join(strategy_sources) if strategy_sources else None
+
     strategies_dict: Dict[str, Any] = {}
     unsupported: List[str] = []
     for name, hint in param_types.items():
@@ -282,13 +360,16 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
     if unsupported:
         warnings.append("Unsupported declared parameter type(s), not fuzzed: " + ", ".join(unsupported))
     if not strategies_dict:
-        empty["failureDetails"] = "Fuzz check not run: no supported declared parameter types were available."
+        empty["inputTypeSource"] = input_type_source
+        empty["failureDetails"] = "Fuzz check not run: no supported annotation or explicit prompt-example parameter types were available."
         empty["warnings"] = warnings + [empty["failureDetails"]]
         return empty
 
     return_classes = {
         "int": int, "float": (int, float), "str": str,
-        "bool": bool, "list": list, "dict": dict,
+        "bool": bool, "list": list, "list[int]": list,
+        "list[float]": list, "list[str]": list, "dict": dict,
+        "dict[str, int]": dict, "tuple[int, ...]": tuple,
     }
     expected_class = return_classes.get((return_type or "").strip())
     completed = 0
@@ -349,7 +430,7 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
     if unexpected_count:
         details.append(f"Observed {unexpected_count} unexpected exception(s)")
     if expected_class is None:
-        details.append("Return type not checked: no supported return annotation was declared")
+        details.append("Return type not checked: no supported return annotation or literal prompt-example output was available")
     elif wrong_count:
         details.append(f"{wrong_count} return value(s) violated declared type {return_type}")
     else:
@@ -383,6 +464,7 @@ def run_fuzz_check(func_obj: Any, prompt: str, docstring: str, signature_str: Op
         "observedReturnTypes": observed_return_types,
         "slowCallCount": slow_count,
         "durationThresholdMs": 1000,
+        "inputTypeSource": input_type_source,
         "maxDurationMs": round(max(durations), 1) if durations else None,
         "hasTimeout": False,
         "timedOut": False,

@@ -238,6 +238,7 @@ export interface FuzzCheckResult {
   observedReturnTypes: string[];
   slowCallCount: number;
   durationThresholdMs: number;
+  inputTypeSource: string | null;
   maxDurationMs: number | null;
   hasTimeout: boolean;
   timedOut: boolean;

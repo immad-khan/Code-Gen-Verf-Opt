@@ -105,13 +105,12 @@ public class VerificationPipeline : IVerificationPipeline
 
             response.Metrics = await ComputeMetricsAsync(context, t1, t3, t4, t6, t7);
 
-            // Correctness gate is syntax, imports, locked pytest, and runtime execution.
-            // Mypy/Radon/Semgrep are displayed separately as advisory analysis and cannot
-            // turn a correct program into FAIL or an unavailable advisory into NOT_VERIFIED.
-            var correctnessChecks = response.Techniques.Where(t => t.Id is >= 1 and <= 4).ToList();
+            // Correctness includes syntax, imports, locked pytest, runtime diagnostics, and
+            // the measured pytest process resource gate. Mypy/Radon/generic Semgrep remain advisory.
+            var correctnessChecks = response.Techniques.Where(t => t.Id is >= 1 and <= 4 || t.Id == 8).ToList();
             bool correctnessFail = correctnessChecks.Any(t => t.Status == "FAIL");
             bool correctnessError = correctnessChecks.Any(t => t.Status == "ERROR");
-            bool correctnessIncomplete = correctnessChecks.Count != 4 || correctnessChecks.Any(t => t.Status == "SKIP");
+            bool correctnessIncomplete = correctnessChecks.Count != 5 || correctnessChecks.Any(t => t.Status == "SKIP");
             bool pytestExecutedAndPassed = t3 != null &&
                                            t3.Status == "PASS" &&
                                            response.Metrics.TotalTests > 0 &&

@@ -57,6 +57,7 @@ public class VerificationResponse
     public long TotalDurationMs { get; set; }
     public CodeMetrics Metrics { get; set; } = new();
     public IndependentChecksResult? IndependentChecks { get; set; }
+    public List<string> VerdictDiagnostics { get; set; } = new();
 }
 
 public class VerificationTechnique
