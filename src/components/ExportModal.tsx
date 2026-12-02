@@ -1,6 +1,7 @@
 import React from 'react';
 import { AIResultData } from '../types';
 import { VerificationResponse } from '../services/verificationService';
+import { summarizeVerificationScore } from '../lib/verificationSummary';
 import { X, Download, FileJson, Printer } from 'lucide-react';
 
 interface ExportModalProps {
@@ -20,6 +21,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleDownloadJson = () => {
     const m = backendVerification?.metrics;
+    const verificationScore = summarizeVerificationScore(backendVerification);
     const exportPayload = {
       metadata: {
         exportedAt: new Date().toISOString(),
@@ -28,10 +30,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         timestamp: result.timestamp,
       },
       verification_verdict: backendVerification?.overallVerdict ?? 'UNVERIFIED',
+      verification_score_pct: verificationScore.score,
+      verification_score: verificationScore,
+      passing_rate_pct: m ? m.passRate : null,
       verification_duration_ms: backendVerification?.totalDurationMs ?? 0,
       code_metrics: m ? {
         // Core verification
+        passing_rate_pct: m.passRate,
         pass_rate_pct: m.passRate,
+        verification_score_pct: verificationScore.score,
         total_tests: m.totalTests,
         passed_tests: m.passedTests,
         failed_tests: m.failedTests,

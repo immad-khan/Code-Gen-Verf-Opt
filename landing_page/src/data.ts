@@ -36,7 +36,7 @@ export const techniques: Technique[] = [
   {
     n: 3,
     title: "Isolated Test Execution",
-    desc: "Spawns an isolated sandbox and runs pytest -v --tb=short against the generated unit tests to measure the pass rate.",
+    desc: "Spawns an isolated sandbox and runs pytest -v --tb=short against the generated unit tests to measure the passing rate.",
     tag: "Paper",
     category: "C.1 – C.4 Functional Bugs",
     tool: "pytest",
@@ -112,7 +112,7 @@ export const pipeline = [
   { n: 2, title: "Generate", phase: "G₀ — Initial Synthesis", desc: "Initial Python code generation without feedback." },
   { n: 3, title: "Verif. R0", phase: "V₀ — Initial Diagnostics", desc: "7-technique checks on initial code; identifies syntax, imports, and test failures." },
   { n: 4, title: "Repair R1", phase: "R₁ — Self-Critique Round 1", desc: "Synthesizes a self-critique prompt carrying V₀ compiler traces and taxonomy hints (A.1–C.4) to repair the code." },
-  { n: 5, title: "Verif. R1", phase: "V₁ — Post-Round 1 Checks", desc: "Runs real verification on Round 1 repaired code. Evaluates pass rate improvement." },
+  { n: 5, title: "Verif. R1", phase: "V₁ — Post-Round 1 Checks", desc: "Runs real verification on Round 1 repaired code. Evaluates passing rate and verification score improvement." },
   { n: 6, title: "Repair R2", phase: "R₂ — Episodic Memory Round 2", desc: "Second bounded repair iteration carrying previous failure history to eliminate remaining bugs." },
   { n: 7, title: "Verif. R2", phase: "V₂ — Post-Round 2 Checks", desc: "Runs real verification on Round 2 repaired code to confirm bug eradication." },
   { n: 8, title: "Final Results", phase: "Dou et al. Research Summary", desc: "Comprehensive comparison report: RSR %, Bug Evolution Matrix (V₀ → V₁ → V₂), pass-rate trajectory, and a side-by-side Before/After diff." },

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { GeneratedCodeFile, InterfaceDefinition, LockedTestSuite } from '../types';
 import type { VerificationResponse } from '../services/verificationService';
+import { summarizePassingRate, summarizeVerificationScore } from '../lib/verificationSummary';
 import type { LogEntry, PipelineResult } from '../optimizer/engineTypes';
 import { findPrimaryPythonFile } from '../optimizer/verificationIntegration';
 import { CodeEditor } from '../optimizer/components/CodeEditor';
@@ -122,6 +123,8 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
 
   const isRunning = optimizerState.status === 'running' || optimizerState.status === 'checking';
   const baselineVerified = backendVerification?.overallVerdict === 'VERIFIED';
+  const passingSummary = summarizePassingRate(backendVerification);
+  const verificationScore = summarizeVerificationScore(backendVerification);
   const hasAppliedRewrite = optimizerState.status === 'applied' && Boolean(preOptimizationFiles);
 
   const statusTone =
@@ -241,6 +244,13 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
                 <span className="ml-2 inline-flex items-center gap-1 font-mono text-[10px] text-slate-500">
                   <Lock className="w-2.5 h-2.5" /> {lockedTestSuite.hash.slice(0, 10)}…
                 </span>
+              )}
+              {backendVerification && (
+                <div className="mt-0.5 text-[10.5px] text-slate-500">
+                  Passing Rate: <span className="font-mono font-semibold text-slate-700">{passingSummary.rate != null ? `${passingSummary.rate}%` : '—'}</span>
+                  {' · '}
+                  Verification Score: <span className="font-mono font-semibold text-slate-700">{verificationScore.score != null ? `${verificationScore.score}%` : '—'}</span>
+                </div>
               )}
             </div>
           </div>

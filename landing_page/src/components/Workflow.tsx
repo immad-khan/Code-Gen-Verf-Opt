@@ -47,7 +47,7 @@ export function Workflow() {
                   <p className="mx-auto mt-3 max-w-xl text-[15.5px] leading-relaxed text-muted">{r.desc}</p>
                   <div className="mx-auto mt-8 max-w-2xl">
                     <div className="mb-2 flex items-center justify-between text-[13px]">
-                      <span className="font-medium text-muted">pytest pass rate</span>
+                      <span className="font-medium text-muted">Passing rate (pytest)</span>
                       <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-bold ${chip[r.tone]}`}>
                         {r.passed} / {r.total} tests
                       </span>

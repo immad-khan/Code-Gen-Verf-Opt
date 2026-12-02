@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Step5Optimizer } from '../components/Step5Optimizer';
+import { Step3Verification } from '../components/Step3Verification';
 import { PipelineNav } from '../components/PipelineNav';
+import { createInitialResultData } from '../App';
 import type { GeneratedCodeFile } from '../types';
 import type { VerificationResponse } from '../services/verificationService';
 import type { PerFunction, PipelineResult } from './engineTypes';
@@ -230,5 +232,39 @@ describe('Step 7 Verified Performance Optimizer UI', () => {
     expect(markup).toContain('O(n)');
     expect(markup).toContain('Kadane linear-scan subarray rewrite');
     expect(markup).toContain('31.00×');
+  });
+
+  it('renders unit test passing as Passing Rate and all other checks as Verification Score in Step 5', () => {
+    const verif: VerificationResponse = {
+      ...makeVerdict('VERIFIED'),
+      techniques: [
+        { id: 1, name: 'Syntax / AST Parsing', status: 'PASS', details: '', issues: [], durationMs: 5 },
+        { id: 2, name: 'Import / API Hallucination Detection', status: 'PASS', details: '', issues: [], durationMs: 5 },
+        { id: 3, name: 'Unit Test Execution (pytest)', status: 'PASS', details: '', issues: [], durationMs: 50 },
+        { id: 4, name: 'Runtime Error Detection', status: 'PASS', details: '', issues: [], durationMs: 5 },
+        { id: 5, name: 'Type Checking (mypy)', status: 'FAIL', details: '1 issue', issues: [], durationMs: 12 },
+      ],
+    };
+    const markup = renderToStaticMarkup(
+      <Step3Verification
+        result={{
+          ...createInitialResultData(),
+          prompt: 'Test prompt',
+          generatedCode: [sampleFile],
+        }}
+        onUpdateFindings={noop}
+        onBackToCode={noop}
+        onBackToPrompt={noop}
+        onExport={noop}
+        backendVerification={verif}
+        isVerifying={false}
+      />,
+    );
+    expect(markup).toContain('Verification Score');
+    expect(markup).toContain('75%');
+    expect(markup).toContain('3/4 checks passed');
+    expect(markup).toContain('Passing Rate');
+    expect(markup).toContain('100%');
+    expect(markup).toContain('5/5 unit tests passed');
   });
 });

@@ -1,6 +1,7 @@
 import React from 'react';
 import { AIResultData } from '../types';
 import { VerificationResponse } from '../services/verificationService';
+import { summarizePassingRate, summarizeVerificationScore } from '../lib/verificationSummary';
 
 interface PrintReportProps {
   result: AIResultData;
@@ -9,6 +10,8 @@ interface PrintReportProps {
 
 export const PrintReport: React.FC<PrintReportProps> = ({ result, backendVerification }) => {
   const m = backendVerification?.metrics;
+  const passingSummary = summarizePassingRate(backendVerification);
+  const verificationScore = summarizeVerificationScore(backendVerification);
   const overallVerdict = backendVerification?.overallVerdict ?? 'UNVERIFIED';
 
   return (
@@ -58,11 +61,16 @@ export const PrintReport: React.FC<PrintReportProps> = ({ result, backendVerific
         
         {/* Verification Metrics Grid */}
         {m ? (
-          <div className="grid grid-cols-3 gap-4 mb-6">
+          <div className="grid grid-cols-4 gap-4 mb-6">
             <div className="bg-gray-50 p-3 rounded-lg border border-gray-200">
-              <span className="text-[10px] text-gray-500 uppercase font-semibold block">Test Pass Rate</span>
-              <span className="text-lg font-extrabold text-gray-900">{m.passRate}%</span>
-              <span className="text-[10px] text-gray-400 block">{m.passedTests} / {m.totalTests} tests passed</span>
+              <span className="text-[10px] text-gray-500 uppercase font-semibold block">Verification Score</span>
+              <span className="text-lg font-extrabold text-gray-900">{verificationScore.score != null ? `${verificationScore.score}%` : 'N/A'}</span>
+              <span className="text-[10px] text-gray-400 block">{verificationScore.passed} / {verificationScore.evaluated} non-unit-test checks</span>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-lg border border-gray-200">
+              <span className="text-[10px] text-gray-500 uppercase font-semibold block">Passing Rate</span>
+              <span className="text-lg font-extrabold text-gray-900">{passingSummary.rate != null ? `${passingSummary.rate}%` : 'N/A'}</span>
+              <span className="text-[10px] text-gray-400 block">{m.passedTests} / {m.totalTests} unit tests passed</span>
             </div>
             <div className="bg-gray-50 p-3 rounded-lg border border-gray-200">
               <span className="text-[10px] text-gray-500 uppercase font-semibold block">Maintainability Index</span>

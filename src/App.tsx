@@ -69,7 +69,7 @@ function refreshResultFiles(previous: AIResultData, nextFiles: GeneratedCodeFile
   };
 }
 
-function createInitialResultData(): AIResultData {
+export function createInitialResultData(): AIResultData {
   return {
     prompt: '',
     timestamp: '',
