@@ -30,6 +30,7 @@ public class AuthController : ControllerBase
     public record GitHubAuthRequest(string Code, string? RedirectUri);
     public record SendOtpRequest(string Channel, string To, string? Code);
     public record VerifyOtpRequest(string To, string Code);
+    public record SaveApiSettingsRequest(int? UserId, string? Email, string? LlmProvider, string? LlmApiKey, string? LlmModel, string? ApiSettingsJson);
 
     private static readonly ConcurrentDictionary<string, (string Code, DateTime ExpiresAt, int Attempts)> _otpCache = new();
 
@@ -334,10 +335,11 @@ public class AuthController : ControllerBase
             var host = Environment.GetEnvironmentVariable("EMAIL_HOST") ?? "smtp.gmail.com";
             var portStr = Environment.GetEnvironmentVariable("EMAIL_PORT") ?? "587";
             int.TryParse(portStr, out var port);
-            if (port <= 0) port = 587;
+            // System.Net.Mail.SmtpClient only supports STARTTLS (port 587), not implicit SSL (port 465)
+            if (port <= 0 || port == 465) port = 587;
 
             var user = Environment.GetEnvironmentVariable("EMAIL_HOST_USER") ?? "immadonline702@gmail.com";
-            var pass = Environment.GetEnvironmentVariable("EMAIL_HOST_PASSWORD") ?? "cmow ikby ocny giez";
+            var pass = Environment.GetEnvironmentVariable("EMAIL_HOST_PASSWORD") ?? "lfbh yhip ajhj qhrj";
             var fromName = Environment.GetEnvironmentVariable("EMAIL_FROM_NAME") ?? "Veri FLow";
 
             try
@@ -345,6 +347,7 @@ public class AuthController : ControllerBase
                 using var smtp = new SmtpClient(host, port)
                 {
                     EnableSsl = true,
+                    UseDefaultCredentials = false,
                     Credentials = new NetworkCredential(user, pass),
                     Timeout = 15000
                 };
@@ -371,6 +374,7 @@ public class AuthController : ControllerBase
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to send email via SMTP");
+                return StatusCode(500, new { ok = false, error = "Failed to send verification email." });
             }
         }
 
@@ -417,12 +421,42 @@ public class AuthController : ControllerBase
         return Ok(new { ok = true, message = "Code verified successfully." });
     }
 
+    [HttpPut("api-settings")]
+    public async Task<IActionResult> SaveApiSettings([FromBody] SaveApiSettingsRequest req)
+    {
+        UserEntity? user = null;
+        if (req.UserId.HasValue && req.UserId.Value > 0)
+            user = await _db.Users.FirstOrDefaultAsync(u => u.Id == req.UserId.Value);
+        else if (!string.IsNullOrWhiteSpace(req.Email))
+        {
+            var normalizedEmail = req.Email.Trim().ToLowerInvariant();
+            user = await _db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
+        }
+
+        if (user == null)
+            return NotFound(new { ok = false, error = "User not found." });
+
+        user.LlmProvider = req.LlmProvider;
+        user.LlmApiKey = req.LlmApiKey;
+        user.LlmModel = req.LlmModel;
+        user.ApiSettingsJson = req.ApiSettingsJson;
+        user.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+
+        return Ok(new { ok = true, user = FormatUserResponse(user) });
+    }
+
     private static object FormatUserResponse(UserEntity user) => new
     {
         id = user.Id,
         name = user.Name,
         email = user.Email,
-        phone = user.Phone
+        phone = user.Phone,
+        llmProvider = user.LlmProvider,
+        llmApiKey = user.LlmApiKey,
+        llmModel = user.LlmModel,
+        apiSettingsJson = user.ApiSettingsJson
     };
 
     private static string ComputeHash(string password)
