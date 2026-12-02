@@ -21,6 +21,14 @@ public class AuditGenerationEntity
     [Column(TypeName = "text")]
     public string GeneratedFilesJson { get; set; } = "[]";
 
+    /// <summary>Complete web-workbench state, including interface, locked tests,
+    /// verification, repair iterations, and optimizer output.</summary>
+    [Column(TypeName = "text")]
+    public string PipelineStateJson { get; set; } = "{}";
+
+    [MaxLength(30)]
+    public string PipelineStage { get; set; } = "prompt";
+
     public int ProcessingTimeMs { get; set; }
 
     public Guid? UserId { get; set; }
