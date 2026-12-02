@@ -131,6 +131,15 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
         ? ({ techniques: runResult.rounds.at(-1)!.techniqueStatuses } as VerificationResponse)
         : null),
   );
+  const selectedIteration = activeTab > 0 ? iterations.find(it => it.iterationNumber === activeTab) : undefined;
+  const selectedVerification = selectedIteration?.reVerification as VerificationResponse | undefined;
+  const previousVerification = activeTab > 1
+    ? iterations.find(it => it.iterationNumber === activeTab - 1)?.reVerification as VerificationResponse | undefined
+    : backendVerification;
+  const selectedVerificationScore = summarizeVerificationScore(selectedVerification ?? backendVerification);
+  const previousVerificationScore = summarizeVerificationScore(previousVerification);
+  const selectedRound = runResult?.rounds.find(round => round.roundIndex === activeTab);
+  const previousRound = runResult?.rounds.find(round => round.roundIndex === Math.max(0, activeTab - 1));
   const isRepairSkipped = Boolean(activeOptResult?.repairSkipped || runResult?.repairSkipped);
   const snapshotRate = (before: number, after: number) => before > 0 ? `${Math.round((Math.max(0, before - after) / before) * 100)}%` : 'N/A';
 
@@ -193,6 +202,28 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#7c3aed]/15 text-[color:var(--color-brand-soft)] border border-[#7c3aed]/30">
               <Sparkles className="w-3 h-3" /> {stepBadge || 'Dou et al. 2026 (k=2)'}
             </span>
+            {iterations.length > 0 && (
+              <div className="flex items-center rounded-lg bg-[color:var(--color-surface-2)] p-0.5 border border-[color:var(--color-hairline)] text-xs">
+                {iterations.map(it => (
+                  <button
+                    key={it.iterationNumber}
+                    type="button"
+                    onClick={() => {
+                      if (forcedIteration == null) setActiveIterationTab(it.iterationNumber);
+                      setCodeViewMode('split');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                      activeTab === it.iterationNumber
+                        ? 'bg-[#7c3aed] text-white shadow-xs'
+                        : 'text-[color:var(--color-ink-muted)] hover:text-[color:var(--color-ink)]'
+                    }`}
+                  >
+                    View Repair {it.iterationNumber}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <p className="text-xs text-[color:var(--color-ink-muted)] mt-1">
             Run one self-critique repair at a time. Review each verified snapshot before deciding whether to start the next iteration.
@@ -549,21 +580,21 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
               </div>
               <div>
                 <div className="flex items-baseline gap-2">
-                  {r0VerificationScore.score != null && (
+                  {previousVerificationScore.score != null && (
                     <span className="text-lg text-[color:var(--color-ink-muted)] line-through">
-                      {r0VerificationScore.score}%
+                      {previousVerificationScore.score}%
                     </span>
                   )}
                   <span className="text-3xl font-extrabold text-[color:var(--color-ink)]">
-                    {finalVerificationScore.score != null
-                      ? `${r0VerificationScore.score != null ? '→ ' : ''}${finalVerificationScore.score}%`
+                    {selectedVerificationScore.score != null
+                      ? `${previousVerificationScore.score != null ? '→ ' : ''}${selectedVerificationScore.score}%`
                       : (summary?.finalVerdict || (isRepairSkipped ? 'NOT RUN' : '—'))}
                   </span>
                 </div>
                 <div className="text-[11px] text-[color:var(--color-ink-muted)] mt-1 font-medium">
-                  Final verdict: <span className="font-bold text-[color:var(--color-ink)]">{summary?.finalVerdict || (isRepairSkipped ? 'NOT RUN' : '—')}</span>
-                  {finalVerificationScore.evaluated > 0
-                    ? ` · ${finalVerificationScore.passed}/${finalVerificationScore.evaluated} non-unit-test checks passed`
+                  Repair {activeTab} verdict: <span className="font-bold text-[color:var(--color-ink)]">{selectedVerification?.overallVerdict || summary?.finalVerdict || (isRepairSkipped ? 'NOT RUN' : '—')}</span>
+                  {selectedVerificationScore.evaluated > 0
+                    ? ` · ${selectedVerificationScore.passed}/${selectedVerificationScore.evaluated} non-unit-test checks passed`
                     : ''}
                 </div>
               </div>
@@ -583,25 +614,25 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
               <div>
                 <div className="flex items-baseline gap-2">
                   <span className="text-lg text-[color:var(--color-ink-muted)] line-through">
-                    {measuredPassingRate(runResult?.rounds[0]?.testsSummary.total ?? backendVerification?.metrics.totalTests, summary?.initialPassRate ?? backendVerification?.metrics.passRate)}
+                    {measuredPassingRate(previousRound?.testsSummary.total ?? previousVerification?.metrics.totalTests, previousVerification?.metrics.passRate)}
                   </span>
                   <span className="text-3xl font-extrabold text-emerald-400">
-                    → {measuredPassingRate(runResult?.rounds.at(-1)?.testsSummary.total ?? iterations.at(-1)?.reVerification?.metrics?.totalTests, summary?.finalPassRate)}
+                    → {measuredPassingRate(selectedRound?.testsSummary.total ?? selectedVerification?.metrics.totalTests, selectedVerification?.metrics.passRate)}
                   </span>
                 </div>
                 <div className="text-[11px] text-[color:var(--color-ink-muted)] mt-1 flex items-center gap-1.5">
                   <span className="px-1.5 py-0.5 rounded text-[10px] bg-rose-500/10 text-rose-400 border border-rose-500/20 font-bold">
-                    {summary?.initialVerdict || 'FAIL'}
+                    {previousVerification?.overallVerdict || summary?.initialVerdict || 'FAIL'}
                   </span>
                   <span>→</span>
                   <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
-                    {summary?.finalVerdict || 'NOT_VERIFIED'}
+                    {selectedVerification?.overallVerdict || summary?.finalVerdict || 'NOT_VERIFIED'}
                   </span>
                 </div>
                 <div className="mt-2 text-[10px] text-[color:var(--color-ink-muted)]">
-                  R0: {runResult?.rounds.find(round => round.roundIndex === 0)?.testsSummary.passed ?? backendVerification?.metrics.passedTests ?? '—'}/{runResult?.rounds.find(round => round.roundIndex === 0)?.testsSummary.total ?? backendVerification?.metrics.totalTests ?? '—'} unit tests
+                  R{Math.max(0, activeTab - 1)}: {previousRound?.testsSummary.passed ?? previousVerification?.metrics.passedTests ?? '—'}/{previousRound?.testsSummary.total ?? previousVerification?.metrics.totalTests ?? '—'} unit tests
                   {' → '}
-                  R{iterations.length}: {runResult?.rounds.at(-1)?.testsSummary.passed ?? iterations.at(-1)?.reVerification?.metrics?.passedTests ?? '—'}/{runResult?.rounds.at(-1)?.testsSummary.total ?? iterations.at(-1)?.reVerification?.metrics?.totalTests ?? '—'} unit tests
+                  R{activeTab}: {selectedRound?.testsSummary.passed ?? selectedVerification?.metrics?.passedTests ?? '—'}/{selectedRound?.testsSummary.total ?? selectedVerification?.metrics?.totalTests ?? '—'} unit tests
                 </div>
               </div>
               <div className="text-[11px] text-[color:var(--color-ink-muted)]">
