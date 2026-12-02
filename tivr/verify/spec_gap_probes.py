@@ -48,8 +48,47 @@ def _default(node: ast.expr | None) -> tuple[bool, Any]:
         return False, None
 
 
-def extract_spec_probes(code: str) -> list[dict[str, Any]]:
-    """Extract supported Raises/returns-None contracts from function docstrings."""
+def _prompt_example_args(prompt: str, function: str) -> dict[str, Any]:
+    """Read only literal positional/keyword values from explicit function calls."""
+    values: dict[str, Any] = {}
+    for raw in prompt.splitlines():
+        line = raw.strip()
+        if line.startswith(">>>"):
+            line = line[3:].strip()
+        for delimiter in ("==", "->"):
+            if delimiter in line:
+                line = line.split(delimiter, 1)[0].strip()
+                break
+        match = re.search(rf"\b{re.escape(function)}\s*\(.*", line)
+        if not match:
+            continue
+        try:
+            call = ast.parse(match.group(0), mode="eval").body
+            if not isinstance(call, ast.Call):
+                continue
+            for index, argument in enumerate(call.args):
+                values.setdefault(f"__pos_{index}", ast.literal_eval(argument))
+            for keyword in call.keywords:
+                if keyword.arg:
+                    values.setdefault(keyword.arg, ast.literal_eval(keyword.value))
+            if values:
+                return values
+        except (SyntaxError, ValueError, TypeError):
+            continue
+    return values
+
+
+def extract_spec_probes(
+    code: str,
+    prompt: str | None = None,
+    function_name: str | None = None,
+) -> list[dict[str, Any]]:
+    """Extract conservative contracts from docstrings and explicit task text.
+
+    Prompt text is considered only for the named interface function. Literal
+    call arguments in prompt examples provide concrete values for other
+    parameters; absent evidence means the probe is skipped.
+    """
     tree = ast.parse(code)
     probes: list[dict[str, Any]] = []
     for node in ast.walk(tree):
@@ -57,7 +96,11 @@ def extract_spec_probes(code: str) -> list[dict[str, Any]]:
         # synthesis; skip rather than generate a misleading probe.
         if not isinstance(node, ast.FunctionDef) or node.args.posonlyargs or node.args.vararg or node.args.kwarg:
             continue
+        if function_name and node.name != function_name:
+            continue
         doc = ast.get_docstring(node) or ""
+        if prompt and (function_name is None or node.name == function_name):
+            doc = f"{doc}\n{prompt}"
         positional = [*node.args.posonlyargs, *node.args.args]
         defaults = [None] * (len(positional) - len(node.args.defaults)) + list(node.args.defaults)
         kw_defaults = dict(zip((a.arg for a in node.args.kwonlyargs), node.args.kw_defaults))
@@ -81,6 +124,17 @@ def extract_spec_probes(code: str) -> list[dict[str, Any]]:
             else:
                 supported = False
                 break
+        example_values = _prompt_example_args(prompt or "", node.name) if prompt else {}
+        for index, argument in enumerate(positional):
+            key = f"__pos_{index}"
+            if argument.arg in example_values:
+                initial[argument.arg] = example_values[argument.arg]
+            elif key in example_values:
+                initial[argument.arg] = example_values[key]
+        for keyword in node.args.kwonlyargs:
+            if keyword.arg in example_values:
+                initial[keyword.arg] = example_values[keyword.arg]
+        supported = all(argument.arg in initial for argument in [*positional, *node.args.kwonlyargs])
         if not supported:
             continue
         for match in _RAISES.finditer(doc):
@@ -143,9 +197,42 @@ def validate_probe(probe: dict[str, Any], code: str, mutant_code: str | None = N
     return bool(mutant is not None and _run_probe(code, probe) and not _run_probe(mutant, probe))
 
 
-def validated_spec_probes(code: str) -> list[dict[str, Any]]:
-    """Return probes that pass a mutation self-check against this candidate."""
-    return [probe for probe in extract_spec_probes(code) if validate_probe(probe, code)]
+def mutation_validated_spec_probes(
+    code: str,
+    prompt: str | None = None,
+    function_name: str | None = None,
+) -> list[dict[str, Any]]:
+    """Keep probes proven to detect removal of the contract behavior.
+
+    Unlike ``validated_spec_probes``, this deliberately does not require the
+    candidate itself to pass. A candidate violating an explicit contract must
+    fail the generated web gate, not cause the probe to disappear as a skip.
+    """
+    probes = extract_spec_probes(code, prompt, function_name)
+    validated = []
+    for probe in probes:
+        mutant = _mutate_target(code, probe)
+        if mutant is not None:
+            # Retain only a probe that catches removal of the candidate's
+            # corresponding behavior, regardless of whether the original passes.
+            if not _run_probe(mutant, probe):
+                validated.append(probe)
+        elif not _run_probe(code, probe):
+            # The behavior is absent or delegated elsewhere. The explicit
+            # contract itself is still testable and currently violated, so keep
+            # the probe rather than converting a defect into a silent skip.
+            validated.append(probe)
+    return validated
+
+
+def validated_spec_probes(
+    code: str,
+    prompt: str | None = None,
+    function_name: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return probes that pass on the candidate and detect a targeted mutant."""
+    return [probe for probe in mutation_validated_spec_probes(code, prompt, function_name)
+            if _run_probe(code, probe)]
 
 
 def generate_probe_tests(probes: list[dict[str, Any]]) -> str | None:

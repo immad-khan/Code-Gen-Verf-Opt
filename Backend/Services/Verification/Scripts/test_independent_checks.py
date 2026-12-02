@@ -46,7 +46,7 @@ class FuzzEvidenceTests(unittest.TestCase):
         self.assertFalse(result["executed"])
         self.assertEqual(result["inputsTried"], 0)
         self.assertFalse(result["returnTypeChecked"])
-        self.assertIn("no supported declared parameter types", result["failureDetails"])
+        self.assertIn("no supported annotation or explicit prompt-example parameter types", result["failureDetails"])
 
     def test_return_type_status_is_only_valid_when_annotation_was_checked(self):
         def solution(value: str) -> int:
@@ -73,3 +73,24 @@ class FuzzEvidenceTests(unittest.TestCase):
         self.assertTrue(result["hasUnexpectedException"])
         self.assertTrue(any("ZeroDivisionError" in item for item in result["unexpectedExceptions"]))
         self.assertEqual(result["successfulCalls"] + len(result["unexpectedExceptions"]), result["inputsTried"])
+
+
+class PromptLiteralFuzzTests(unittest.TestCase):
+    def test_expected_list_literal_is_not_truncated_at_commas(self):
+        prompt = "square_nums([1, 2, 3]) == [1, 4, 9]"
+        examples = independent_checks.extract_prompt_examples(prompt, "square_nums")
+        self.assertEqual(len(examples), 1)
+        self.assertEqual(examples[0]["expected"], "[1, 4, 9]")
+
+    def test_unannotated_function_fuzzes_from_explicit_prompt_literal_types(self):
+        def square_nums(nums):
+            return [value * value for value in nums]
+
+        result = independent_checks.run_fuzz_check(
+            square_nums, "square_nums([1, 2, 3]) == [1, 4, 9]", ""
+        )
+        self.assertTrue(result["executed"])
+        self.assertGreater(result["inputsTried"], 0)
+        self.assertEqual(result["inputTypeSource"], "literal prompt examples")
+        self.assertTrue(result["returnTypeChecked"])
+        self.assertEqual(result["expectedReturnType"], "list[int]")

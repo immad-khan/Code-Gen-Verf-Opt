@@ -72,6 +72,7 @@ public class FuzzCheckResult
     [JsonPropertyName("observedReturnTypes")] public List<string> ObservedReturnTypes { get; set; } = new();
     [JsonPropertyName("slowCallCount")] public int SlowCallCount { get; set; }
     [JsonPropertyName("durationThresholdMs")] public int DurationThresholdMs { get; set; }
+    [JsonPropertyName("inputTypeSource")] public string? InputTypeSource { get; set; }
     [JsonPropertyName("maxDurationMs")] public double? MaxDurationMs { get; set; }
     [JsonPropertyName("hasTimeout")] public bool HasTimeout { get; set; }
     [JsonPropertyName("timedOut")] public bool TimedOut { get; set; }

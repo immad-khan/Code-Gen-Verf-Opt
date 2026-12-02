@@ -3,6 +3,9 @@ import { PipelineStep, AIResultData, ApiSettings, AgentLog, PythonAuditFinding, 
 import { generateCodeFromBackend } from './services/aiService';
 import { analyzePythonCode } from './analyzer';
 import { runBackendVerification, VerificationResponse } from './services/verificationService';
+import { runPythonOptimizer } from './optimizer/optimizerService';
+import type { PipelineResult } from './optimizer/engineTypes';
+import { findPrimaryPythonFile, hasVerifiedPerformanceImprovement, isEligibleForAutomaticOptimization, replaceOptimizedFile } from './optimizer/verificationIntegration';
 import { runBackendOptimization, runCompareOptimization } from './services/optimizationService';
 import { appendRepairIteration } from './lib/repairIterations';
 import { Header } from './components/Header';
@@ -25,6 +28,12 @@ import { clearSession, getSession, type SessionUser } from '../landing_page/src/
 import '../landing_page/src/index.css';
 
 const DEFAULT_PROMPT = '';
+
+type AutomaticOptimizerState = {
+  status: 'idle' | 'checking' | 'running' | 'applied' | 'unchanged' | 'skipped' | 'rejected' | 'unavailable';
+  message: string;
+  result?: PipelineResult;
+};
 
 function createInitialResultData(): AIResultData {
   return {
@@ -198,6 +207,7 @@ export function App() {
   const [backendVerification, setBackendVerification] = useState<VerificationResponse | null>(null);
   const [verificationError, setVerificationError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [automaticOptimizer, setAutomaticOptimizer] = useState<AutomaticOptimizerState>({ status: 'idle', message: '' });
   const [optimizationResult, setOptimizationResult] = useState<OptimizationResponse | null>(null);
   const [compareResult, setCompareResult] = useState<CompareRepairResponse | null>(null);
   const [repairError, setRepairError] = useState<string | null>(null);
@@ -268,7 +278,110 @@ export function App() {
     setIsProcessing(false);
     setIsVerifying(false);
     setIsOptimizing(false);
+    setAutomaticOptimizer({ status: 'idle', message: '' });
   };
+
+  const verifyAndAutomaticallyOptimize = async (
+    files: GeneratedCodeFile[],
+    version: number,
+  ): Promise<VerificationResponse> => {
+    setAutomaticOptimizer({ status: 'checking', message: 'Running locked verification before considering performance rewrites…' });
+    const baseline = await runBackendVerification(
+      files,
+      lockedTestSuite?.hash,
+      prompt,
+      confirmedInterface || undefined,
+    );
+    if (version !== runVersion.current) return baseline;
+    setBackendVerification(baseline);
+
+    if (!isEligibleForAutomaticOptimization(baseline.overallVerdict)) {
+      setAutomaticOptimizer({
+        status: 'skipped',
+        message: `Automatic optimization skipped because baseline verification is ${baseline.overallVerdict}. Resolve correctness or incomplete checks first; optimization will not mask a failing baseline.`,
+      });
+      return baseline;
+    }
+
+    const mainFile = findPrimaryPythonFile(files, confirmedInterface?.name);
+    if (!mainFile) {
+      setAutomaticOptimizer({ status: 'skipped', message: 'Automatic optimization skipped: no eligible Python solution file was found.' });
+      return baseline;
+    }
+
+    setAutomaticOptimizer({ status: 'running', message: 'Baseline is verified. Analyzing the Python source in an isolated Pyodide worker…' });
+    let optimized: PipelineResult;
+    try {
+      optimized = await runPythonOptimizer(mainFile.content, {
+        hints: prompt,
+        onProgress: message => {
+          if (version === runVersion.current) setAutomaticOptimizer({ status: 'running', message });
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (version === runVersion.current) {
+        setAutomaticOptimizer({ status: 'unavailable', message: `Optimizer could not complete; original verified code is retained. ${message}` });
+      }
+      return baseline;
+    }
+    if (version !== runVersion.current) return baseline;
+
+    if (!optimized.ok) {
+      setAutomaticOptimizer({ status: 'unavailable', message: `Optimizer analysis failed; original verified code is retained. ${optimized.error || 'Unknown optimizer error.'}`, result: optimized });
+      return baseline;
+    }
+    if (!hasVerifiedPerformanceImprovement(optimized)) {
+      const changed = optimized.changed && optimized.optimized?.code !== mainFile.content;
+      setAutomaticOptimizer({
+        status: changed ? 'rejected' : 'unchanged',
+        message: changed
+          ? 'Optimizer proposed rewrites, but could not establish both safe final verification and a trustworthy per-function speedup. The original verified code is retained.'
+          : 'Optimizer found no safely verified, benchmark-supported performance improvement; the original code is already at the best supported result for these rules.',
+        result: optimized,
+      });
+      return baseline;
+    }
+
+    const candidateFiles = replaceOptimizedFile(files, mainFile, optimized.optimized.code);
+    setAutomaticOptimizer({ status: 'running', message: 'A measured rewrite is available. Rechecking the candidate against the locked backend test suite…', result: optimized });
+    let candidateVerification: VerificationResponse;
+    try {
+      candidateVerification = await runBackendVerification(
+        candidateFiles,
+        lockedTestSuite?.hash,
+        prompt,
+        confirmedInterface || undefined,
+      );
+    } catch (error) {
+      if (version !== runVersion.current) return baseline;
+      const message = error instanceof Error ? error.message : String(error);
+      setAutomaticOptimizer({ status: 'rejected', message: `Locked-suite re-verification failed; original verified code is retained. ${message}`, result: optimized });
+      return baseline;
+    }
+    if (version !== runVersion.current) return baseline;
+
+    if (candidateVerification.overallVerdict !== 'VERIFIED') {
+      setAutomaticOptimizer({
+        status: 'rejected',
+        message: `Locked-suite re-verification returned ${candidateVerification.overallVerdict}; the optimization was rejected and the original files remain active.`,
+        result: optimized,
+      });
+      return baseline;
+    }
+
+    setResultData(previous => ({ ...previous, generatedCode: candidateFiles }));
+    setBackendVerification(candidateVerification);
+    const claimed = optimized.per_function?.filter(row => row.claimed) ?? [];
+    const best = claimed.sort((a, b) => b.ratio - a.ratio)[0];
+    setAutomaticOptimizer({
+      status: 'applied',
+      message: `Applied ${optimized.verification?.applied ?? 0} optimizer rewrite(s); locked verification still passes. ${best ? `Measured ${best.ratio.toFixed(2)}× speedup for ${best.name} (${best.orig_ms.toFixed(3)} ms → ${best.opt_ms.toFixed(3)} ms).` : 'Performance measurement passed the engine thresholds.'}`,
+      result: optimized,
+    });
+    return candidateVerification;
+  };
+
   const handleProcessQuery = async (confirmedInterface?: InterfaceDefinition) => {
     if (!prompt.trim()) return;
     clearEvidence();
@@ -375,26 +488,21 @@ export function App() {
       setCurrentStep(4);
       setIsProcessing(false);
 
-      // Run real backend verification in background (AST, imports, pytest, runtime, mypy + independent checks)
+      // Run the locked web verification first; only an already-verified baseline
+      // may enter the imported performance optimizer, and its output is re-verified.
       setIsVerifying(true);
       setBackendVerification(null);
       setVerificationError(null);
-      runBackendVerification(
-        codeFiles,
-        lockedTestSuite?.hash,
-        prompt,
-        confirmedInterface || undefined
-      )
+      void verifyAndAutomaticallyOptimize(codeFiles, version)
         .then(verification => {
-          if (version !== runVersion.current) return;
-          setBackendVerification(verification);
-          console.log('Backend verification succeeded:', verification);
+          if (version === runVersion.current) console.log('Verification + automatic optimizer completed:', verification);
         })
         .catch(verifyErr => {
           if (version !== runVersion.current) return;
           const msg = verifyErr instanceof Error ? verifyErr.message : String(verifyErr);
           console.warn('Backend verification failed:', verifyErr);
           setVerificationError(msg);
+          setAutomaticOptimizer({ status: 'unavailable', message: `Verification could not complete; automatic optimization was not run. ${msg}` });
         })
         .finally(() => {
           if (version === runVersion.current) setIsVerifying(false);
@@ -415,20 +523,15 @@ export function App() {
     setBackendVerification(null);
     setVerificationError(null);
     try {
-      const verification = await runBackendVerification(
-        resultData.generatedCode,
-        lockedTestSuite?.hash,
-        prompt,
-        confirmedInterface || undefined
-      );
+      const verification = await verifyAndAutomaticallyOptimize(resultData.generatedCode, version);
       if (version !== runVersion.current) return;
-      setBackendVerification(verification);
-      console.log('Backend verification retry succeeded:', verification);
+      console.log('Verification retry + automatic optimizer completed:', verification);
     } catch (verifyErr) {
       if (version !== runVersion.current) return;
       const msg = verifyErr instanceof Error ? verifyErr.message : String(verifyErr);
       console.warn('Backend verification retry failed:', verifyErr);
       setVerificationError(msg);
+      setAutomaticOptimizer({ status: 'unavailable', message: `Verification could not complete; automatic optimization was not run. ${msg}` });
     } finally {
       if (version === runVersion.current) setIsVerifying(false);
     }
@@ -668,6 +771,7 @@ export function App() {
             isVerifying={isVerifying}
             onRetryVerification={handleRetryVerification}
             prompt={prompt}
+            automaticOptimizer={automaticOptimizer}
           />
         )}
 

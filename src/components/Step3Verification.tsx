@@ -40,6 +40,7 @@ interface Step3VerificationProps {
   backButtonLabel?: string;
   nextButtonLabel?: string;
   prompt?: string;
+  automaticOptimizer?: { status: string; message: string };
 }
 
 export const Step3Verification: React.FC<Step3VerificationProps> = ({
@@ -55,6 +56,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
   backButtonLabel = 'Back to code',
   nextButtonLabel = 'Proceed to Optimization →',
   prompt,
+  automaticOptimizer,
 }) => {
   const [showDetailedLogs, setShowDetailedLogs] = useState(false);
   const [showPytestDetails, setShowPytestDetails] = useState(false);
@@ -87,6 +89,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
     observedReturnTypes: [],
     slowCallCount: 0,
     durationThresholdMs: 1000,
+    inputTypeSource: null,
     maxDurationMs: null,
     hasTimeout: false,
     timedOut: false,
@@ -358,6 +361,23 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
               )}
             </p>
             <p className="mt-1 text-[10px] leading-tight text-[color:var(--color-ink-muted)]">PASS count / returned pipeline checks; advisory probes and pytest item rate are separate.</p>
+            {backendVerification?.verdictDiagnostics?.length ? (
+              <ul className="mt-2 space-y-1 text-[10px] leading-snug text-[color:var(--color-ink-muted)]" aria-label="Final verdict diagnostics">
+                {backendVerification.verdictDiagnostics.map((diagnostic, index) => (
+                  <li key={`${index}-${diagnostic}`}>{diagnostic}</li>
+                ))}
+              </ul>
+            ) : null}
+            {automaticOptimizer && automaticOptimizer.status !== 'idle' && (
+              <div className={`mt-3 rounded border p-3 text-left text-xs ${
+                automaticOptimizer.status === 'applied' ? 'border-emerald-300 bg-emerald-50 text-emerald-950' :
+                ['rejected', 'unavailable'].includes(automaticOptimizer.status) ? 'border-amber-300 bg-amber-50 text-amber-950' :
+                'border-blue-200 bg-blue-50 text-blue-950'
+              }`} role={['checking', 'running'].includes(automaticOptimizer.status) ? 'status' : 'note'}>
+                <div className="font-semibold">Python optimizer · {automaticOptimizer.status}</div>
+                <p className="mt-1 leading-relaxed">{automaticOptimizer.message}</p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -717,7 +737,10 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
               </div>
 
               <p className="text-[11px] text-[color:var(--color-ink-muted)] mb-3">
-                Hypothesis generates up to 50 examples from supported declared parameter annotations. No parameter-type guess is made when annotations are unavailable.
+                Hypothesis generates up to 50 examples from supported annotations, or from homogeneous literal types in explicit prompt examples. It does not guess without evidence.
+              </p>
+              <p className="mb-3 text-[10px] text-[color:var(--color-ink-muted)]">
+                Input strategy source: {fuzzCheck.inputTypeSource || 'unavailable'}
               </p>
 
               {/* Fuzz Metrics Grid */}
@@ -732,7 +755,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 <div className="p-2 rounded-lg bg-[color:var(--color-surface-1)] border border-[color:var(--color-hairline)]">
                   <div className="text-[10px] text-[color:var(--color-ink-muted)]">Return Type {fuzzCheck.expectedReturnType ? `(${fuzzCheck.expectedReturnType})` : ''}</div>
                   <div className={`text-xs font-bold mt-0.5 ${!fuzzCheck.returnTypeChecked ? 'text-slate-600' : fuzzCheck.hasWrongReturnType ? 'text-rose-800' : 'text-emerald-800'}`}>
-                    {!fuzzCheck.executed ? 'Not measured' : !fuzzCheck.returnTypeChecked ? 'Not checked · no supported declared return type' : fuzzCheck.successfulCalls === 0 ? 'No normal return values observed' : fuzzCheck.hasWrongReturnType ? `${fuzzCheck.wrongReturnTypeCount} value(s) violate annotation` : `${fuzzCheck.successfulCalls} returned value(s) matched annotation`}
+                    {!fuzzCheck.executed ? 'Not measured' : !fuzzCheck.returnTypeChecked ? 'Not checked · no supported annotation/example output' : fuzzCheck.successfulCalls === 0 ? 'No normal return values observed' : fuzzCheck.hasWrongReturnType ? `${fuzzCheck.wrongReturnTypeCount} value(s) violate annotation` : `${fuzzCheck.successfulCalls} returned value(s) matched annotation`}
                   </div>
                   {fuzzCheck.observedReturnTypes?.length > 0 && <div className="text-[10px] text-[color:var(--color-ink-muted)] mt-1">Observed: {fuzzCheck.observedReturnTypes.join(', ')}</div>}
                 </div>

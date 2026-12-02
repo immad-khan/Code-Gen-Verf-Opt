@@ -1,18 +1,19 @@
-# TIVR verification diagrams
+# VeriFlow project diagrams
 
-These editable diagrams describe the repository's current code-generation and verification flow. Open any `.drawio` file in [diagrams.net](https://app.diagrams.net/) with **File → Open From → Device**, or import it into draw.io / diagrams.net.
+These editable, monochrome diagrams describe the complete VeriFlow application: the React workbench, ASP.NET Core API, generation and repair services, web verification gates, the integrated Python optimizer, and the benchmark/research path. Each `.drawio` file can be opened or edited in [diagrams.net](https://app.diagrams.net/) with **File → Open From → Device**.
 
-## Files
+## Diagram index
 
-- `verification_workflow.drawio` — end-to-end activity flow from task selection and LLM generation through strict verification, pass/fail/unverified handling, and bounded repair.
-- `verification_sequence.drawio` — sequence diagram (SD) of benchmark, prompt, extraction, verifier, pytest, differential workers, taxonomy mapping, and repair feedback.
-- `verification_architecture.drawio` — component architecture showing generation/repair, the `ProjectVerifier`, test/static gates, isolated workers, taxonomy/reporting, and benchmark outputs.
-- `verification_pipeline.drawio` — detailed verification-gate order and conditional handling of task metadata and differential applicability.
-- `verification_class_diagram.drawio` — three-page UML class diagram. It preserves exact class names (including private underscore-prefixed names), attributes, and methods from the Python source; module-level gate functions are listed separately because they are not class methods.
+- `verification_workflow.drawio` — complete user workflow from prompt or benchmark selection through code generation, locked verification, repair, optional Pyodide optimization, locked re-verification, and final reporting; its second page details verification gates and outcomes.
+- `verification_architecture.drawio` — system components and boundaries: browser workbench, API/services, LLM providers, server-side verification, Pyodide worker, benchmark tooling, and persistence/configuration.
+- `verification_pipeline.drawio` — ordered correctness gates and the conditional performance-optimization/retest path.
+- `verification_sequence.drawio` — end-to-end request/response sequence, with the locked suite retained for the optimizer retest.
+- `verification_class_diagram.drawio` — high-level generic project-domain model; it is intentionally not an exhaustive source-code UML inventory.
 
-## Notes on interpretation
+## Notation and scope
 
-- The **locked pytest suite remains the baseline**. Strict benchmark verification adds blocking checks; mypy, radon, and general security diagnostics remain advisory.
-- PBT, metamorphic, and specification-gap probes run only when supported by explicit task metadata or an unambiguous contract. They are not inferred from type hints alone.
-- Differential testing applies only to supported callable tasks with trusted reference metadata and usable example inputs. The reference runs separately; the candidate worker receives generated inputs, not the reference source or expected outputs. An unavailable configured gate is **UNVERIFIED**, not PASS, and fails closed in strict benchmark mode.
-- The diagrams are descriptive documentation, not a claim that every task exercises every optional gate. See `../BENCHMARKS.md` for the measured coverage, acceptance impact, mutation check, and limitations.
+- All diagrams use a black-and-white visual style; labels and connectors carry the distinctions.
+- Hypothesis runs only when supported. Not-run checks are skipped/incomplete, never a pass.
+- Custom overfitting/evasion patterns, syntax, imports, locked pytest outcomes, runtime exceptions, and measured resource limits are correctness gates. mypy, radon, and general security findings are advisory.
+- Automatic optimization starts only after the baseline is `VERIFIED`. The optimizer runs in a browser Web Worker using Pyodide/WASM; any candidate must pass its internal differential checks, meet the benchmark trust threshold, and pass the same locked backend suite before it replaces the baseline.
+- These diagrams describe intended application behavior and do not assert that every optional check applies to every task. See `../BENCHMARKS.md` and `../src/optimizer/README.md` for limitations and optimizer provenance.
