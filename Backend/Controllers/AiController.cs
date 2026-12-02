@@ -1,4 +1,8 @@
+using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Backend.Data;
+using Backend.Data.Entities;
 using Backend.Models;
 using Backend.Services;
 
@@ -10,11 +14,13 @@ public class AiController : ControllerBase
 {
     private readonly AiService _aiService;
     private readonly ITestGenerationService? _testService;
+    private readonly AppDbContext? _db;
 
-    public AiController(AiService aiService, ITestGenerationService? testService = null)
+    public AiController(AiService aiService, ITestGenerationService? testService = null, AppDbContext? db = null)
     {
         _aiService = aiService;
         _testService = testService;
+        _db = db;
     }
 
     /// <summary>
@@ -127,7 +133,28 @@ public class AiController : ControllerBase
     {
         try
         {
+            var sw = Stopwatch.StartNew();
             var files = await _aiService.ProcessPromptAsync(request.Prompt, request.ApiSettings, request.Interface);
+            sw.Stop();
+
+            if (_db != null)
+            {
+                try
+                {
+                    _db.AuditGenerations.Add(new AuditGenerationEntity
+                    {
+                        Prompt = request.Prompt ?? string.Empty,
+                        ModelUsed = request.ApiSettings?.Model ?? string.Empty,
+                        Provider = request.ApiSettings?.Provider ?? string.Empty,
+                        GeneratedFilesJson = JsonSerializer.Serialize(files),
+                        ProcessingTimeMs = (int)sw.ElapsedMilliseconds,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    await _db.SaveChangesAsync();
+                }
+                catch { }
+            }
+
             return Ok(new { files });
         }
         catch (CodeGenerationException ex)
