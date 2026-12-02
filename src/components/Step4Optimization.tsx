@@ -28,7 +28,6 @@ import {
   Layers,
   Columns,
   GitCompare,
-  Sliders
 } from 'lucide-react';
 import { computeLineDiff } from '../utils/diff';
 
@@ -75,13 +74,13 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   apiSettings,
   originalPrompt,
 }) => {
-  const [repairMode, setRepairMode] = useState<'dou' | 'improved' | 'compare'>('dou');
-  const [sources, setSources] = useState<ImprovedRepairSources>({
+  const repairMode = 'dou' as const;
+  const sources: ImprovedRepairSources = {
     visibleTestDetail: false,
     promptOnly: true,
     staticAnalysis: true,
     history: true,
-  });
+  };
   const [selectedBranch, setSelectedBranch] = useState<'dou' | 'improved'>('improved');
   const [activeIterationTab, setActiveIterationTab] = useState<number>(forcedIteration ?? 0);
   const [selectedFileIndex, setSelectedFileIndex] = useState<number>(0);
@@ -104,7 +103,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
     ? initialDiagnosis
     : (iterations.find(it => it.iterationNumber === activeTab + 1)?.diagnosis || finalDiagnosis);
   const latestVerification = iterations.at(-1)?.reVerification as { overallVerdict?: string } | undefined;
-  const hasUnresolvedFailure = iterations.length === 1 && latestVerification?.overallVerdict !== 'VERIFIED';
+  const canRunSecondIteration = iterations.length === 1 || summary?.iterationsPerformed === 1;
   const findingKey = (bug: BugClassification) => [
     bug.taxonomyId,
     (bug.file || '').toLowerCase().replace(/\\\\/g, '/'),
@@ -145,6 +144,14 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
 
   const beforeCode = beforeFile?.content || '';
   const nowCode = selectedFile?.content || '';
+  const rawFile = result.generatedCode.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path)) || result.generatedCode[selectedFileIndex];
+  const iterationOneFiles = iterations.find(it => it.iterationNumber === 1)?.repairedFiles || [];
+  const iterationOneFile = iterationOneFiles.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path));
+  const iterationTwoFiles = iterations.find(it => it.iterationNumber === 2)?.repairedFiles || [];
+  const iterationTwoFile = iterationTwoFiles.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path));
+  const rawCode = rawFile?.content || '';
+  const iterationOneCode = iterationOneFile?.content || '';
+  const iterationTwoCode = iterationTwoFile?.content || (activeTab === 2 ? nowCode : '');
   const diffResult = computeLineDiff(beforeCode, nowCode);
   const isFileModified = diffResult.isModified;
 
@@ -157,10 +164,11 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   };
 
   const handleTriggerRepair = () => {
-    if (!compareResult && optimizationResult?.iterations.length === 1 && optimizationResult.iterations[0].reVerification?.overallVerdict !== 'VERIFIED') {
+    const lastIterationFiles = iterations.at(-1)?.repairedFiles || optimizationResult?.iterations.at(-1)?.repairedFiles;
+    if (!compareResult && canRunSecondIteration && lastIterationFiles?.length) {
       onRunOptimization(repairMode, sources, {
         iteration: 2,
-        files: optimizationResult.iterations[0].repairedFiles,
+        files: lastIterationFiles,
       });
       return;
     }
@@ -198,7 +206,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
             className="btn-ghost px-4 py-2 text-sm font-medium transition flex items-center gap-2 cursor-pointer border border-[color:var(--color-hairline)]"
           >
             <RefreshCw className={`w-4 h-4 ${isOptimizing ? 'animate-spin' : ''}`} />
-            {isOptimizing ? 'Repairing...' : repairMode === 'compare' ? 'Run Compare' : iterations.length === 0 ? 'Run Iteration 1' : hasUnresolvedFailure ? 'Start Iteration 2' : 'Re-run Repair'}
+            {isOptimizing ? 'Repairing...' : iterations.length === 0 ? 'Run Iteration 1' : canRunSecondIteration ? 'Run Iteration 2' : 'Run Repair Again'}
           </button>
 
           {onProceedNext && (
@@ -246,99 +254,42 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
         </div>
       </div>
 
-      {/* Methodology Mode Switcher & Diagnostic Sources */}
+      {/* Repair mode */}
       <div className="card p-4 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="text-xs font-bold text-[color:var(--color-ink)] uppercase tracking-wider">
-              Repair Methodology Mode:
+              Repair Methodology:
             </span>
             <p className="text-[11.5px] text-[color:var(--color-ink-muted)] mt-0.5">
-              Choose paper baseline, multi-source enhanced repair, or parallel paired comparison.
+              Run the Dou repair process as a bounded two-iteration pipeline. Review Iteration 1, then start Iteration 2 when needed.
             </p>
           </div>
-          <div className="flex items-center rounded-xl bg-[color:var(--color-surface-2)] p-1 border border-[color:var(--color-hairline)]">
-            <button
-              type="button"
-              onClick={() => setRepairMode('dou')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                repairMode === 'dou'
-                  ? 'bg-[color:var(--color-surface-1)] text-[color:var(--color-brand-soft)] shadow-sm'
-                  : 'text-[color:var(--color-ink-muted)] hover:text-[color:var(--color-ink)]'
-              }`}
-            >
-              Baseline (dou)
-            </button>
-            <button
-              type="button"
-              onClick={() => setRepairMode('improved')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                repairMode === 'improved'
-                  ? 'bg-[color:var(--color-surface-1)] text-[color:var(--color-brand-soft)] shadow-sm'
-                  : 'text-[color:var(--color-ink-muted)] hover:text-[color:var(--color-ink)]'
-              }`}
-            >
-              Enhanced (improved)
-            </button>
-            <button
-              type="button"
-              onClick={() => setRepairMode('compare')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                repairMode === 'compare'
-                  ? 'bg-[color:var(--color-brand-primary)] text-white shadow-sm'
-                  : 'text-[color:var(--color-ink-muted)] hover:text-[color:var(--color-ink)]'
-              }`}
-            >
-              <GitCompare className="w-3.5 h-3.5" /> Compare Both Modes
-            </button>
-          </div>
+          <span className="px-3 py-1.5 rounded-lg bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] text-xs font-bold text-[color:var(--color-brand-soft)]">
+            Repair Iteration 1 → Repair Iteration 2
+          </span>
         </div>
-
-        {/* Diagnostic Source Controls (for improved / compare) */}
-        {(repairMode === 'improved' || repairMode === 'compare') && (
-          <div className="pt-2.5 border-t border-[color:var(--color-hairline)] flex flex-wrap items-center gap-4 text-xs">
-            <span className="font-semibold text-[color:var(--color-ink)] flex items-center gap-1">
-              <Sliders className="w-3.5 h-3.5 text-[color:var(--color-brand-soft)]" /> Tagged Diagnostic Sources:
-            </span>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sources.promptOnly}
-                onChange={(e) => setSources((s) => ({ ...s, promptOnly: e.target.checked }))}
-                className="rounded border-[color:var(--color-hairline)]"
-              />
-              <span className="text-[color:var(--color-ink-muted)] font-mono">[prompt-only]</span>
-            </label>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sources.staticAnalysis}
-                onChange={(e) => setSources((s) => ({ ...s, staticAnalysis: e.target.checked }))}
-                className="rounded border-[color:var(--color-hairline)]"
-              />
-              <span className="text-[color:var(--color-ink-muted)] font-mono">[static-analysis] Mypy/Semgrep</span>
-            </label>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sources.history}
-                onChange={(e) => setSources((s) => ({ ...s, history: e.target.checked }))}
-                className="rounded border-[color:var(--color-hairline)]"
-              />
-              <span className="text-[color:var(--color-ink-muted)] font-mono">[history] Prior Round</span>
-            </label>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sources.visibleTestDetail}
-                onChange={(e) => setSources((s) => ({ ...s, visibleTestDetail: e.target.checked }))}
-                className="rounded border-[color:var(--color-hairline)]"
-              />
-              <span className="text-[color:var(--color-ink-muted)] font-mono">[visible-test-detail] (Default: OFF)</span>
-            </label>
-          </div>
-        )}
       </div>
+
+      {canRunSecondIteration && (
+        <div className="card p-5 border-2 border-[color:var(--color-brand-primary)]/40 bg-[color:var(--color-brand-primary)]/8 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-[color:var(--color-ink)]">Repair Iteration 2 is ready</h2>
+            <p className="text-xs text-[color:var(--color-ink-muted)] mt-1">
+              Continue from the Iteration 1 repaired snapshot and run the second bounded repair pass.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleTriggerRepair}
+            disabled={isOptimizing}
+            className="btn-primary px-5 py-2.5 text-sm font-bold transition flex items-center gap-2 cursor-pointer shadow-[0_4px_14px_rgba(124,58,237,0.4)] disabled:opacity-60"
+          >
+            <RefreshCw className={`w-4 h-4 ${isOptimizing ? 'animate-spin' : ''}`} />
+            {isOptimizing ? 'Running Iteration 2...' : 'Run Repair Iteration 2'}
+          </button>
+        </div>
+      )}
 
       {/* Side-by-Side Comparison Card (when compareResult is active) */}
       {compareResult && (
@@ -371,9 +322,9 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                 }`}
               >
                 {compareResult.summary.winner === 'improved'
-                  ? '★ Improved Mode Won'
+                  ? '★ Repair Iteration 2 Won'
                   : compareResult.summary.winner === 'dou'
-                  ? 'Dou Baseline Won'
+                  ? 'Repair Iteration 1 Won'
                   : 'Tie / Equal'}
               </span>
             </div>
@@ -389,8 +340,8 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
               <thead className="bg-[color:var(--color-surface-2)] text-[color:var(--color-ink-muted)] font-semibold border-b border-[color:var(--color-hairline)]">
                 <tr>
                   <th className="py-2.5 px-4">Evaluation Metric</th>
-                  <th className="py-2.5 px-4 text-center">Baseline (Dou et al.)</th>
-                  <th className="py-2.5 px-4 text-center">Enhanced (Improved)</th>
+                  <th className="py-2.5 px-4 text-center">Repair Iteration 1</th>
+                  <th className="py-2.5 px-4 text-center">Repair Iteration 2</th>
                   <th className="py-2.5 px-4 text-center">Advantage</th>
                 </tr>
               </thead>
@@ -496,7 +447,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                     : 'bg-[color:var(--color-surface-2)] text-[color:var(--color-ink-muted)] hover:text-[color:var(--color-ink)]'
                 }`}
               >
-                Inspect Improved Branch
+                Inspect Repair Iteration 2
               </button>
               <button
                 type="button"
@@ -507,7 +458,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                     : 'bg-[color:var(--color-surface-2)] text-[color:var(--color-ink-muted)] hover:text-[color:var(--color-ink)]'
                 }`}
               >
-                Inspect Dou Branch
+                Inspect Repair Iteration 1
               </button>
             </div>
           </div>
@@ -866,7 +817,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
 
           {iterations.length === 1 && latestVerification?.overallVerdict === 'VERIFIED' && (
             <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
-              Iteration 1 passed the locked pytest suite. Iteration 2 is not required for this task; the paper's 29.2% is an aggregate over 120 initially failing programs, not a per-task target.
+              Iteration 1 passed the locked pytest suite. You can still run Repair Iteration 2 from the button above to perform the second bounded repair pass.
             </div>
           )}
 
@@ -992,8 +943,29 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                       </p>
                     </div>
 
-                    {/* View Mode Switcher + Copy Button */}
+                    {/* Iteration Toggle + View Mode Switcher + Copy Button */}
                     <div className="flex items-center gap-2">
+                      {iterations.length > 0 && (
+                        <div className="flex items-center rounded-lg bg-[color:var(--color-surface-2)] p-0.5 border border-[color:var(--color-hairline)] text-xs">
+                          {iterations.map(it => (
+                            <button
+                              key={it.iterationNumber}
+                              type="button"
+                              onClick={() => {
+                                if (forcedIteration == null) setActiveIterationTab(it.iterationNumber);
+                                setCodeViewMode('split');
+                              }}
+                              className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                                activeTab === it.iterationNumber
+                                  ? 'bg-[#7c3aed] text-white shadow-xs'
+                                  : 'text-[color:var(--color-ink-muted)] hover:text-[color:var(--color-ink)]'
+                              }`}
+                            >
+                              Repair Iteration {it.iterationNumber}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="flex items-center rounded-lg bg-[color:var(--color-surface-2)] p-0.5 border border-[color:var(--color-hairline)] text-xs">
                         <button
                           onClick={() => setCodeViewMode('split')}
@@ -1102,26 +1074,26 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
 
                   {/* Mode 1: Split View (Before on Left vs Now on Right) */}
                   {codeViewMode === 'split' && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      {/* Left Column: Code Before */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                      {/* Left Column: Raw Code */}
                       <div className="rounded-xl border border-rose-500/30 overflow-hidden bg-[#0d0e15] flex flex-col">
                         <div className="px-4 py-2.5 bg-rose-950/20 border-b border-rose-500/20 flex items-center justify-between text-xs font-mono">
                           <div className="flex items-center gap-2">
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                              BEFORE REPAIR
+                              RAW CODE
                             </span>
                             <span className="text-[color:var(--color-ink-muted)] truncate">
-                              {activeTab === 1 ? 'Round 0: Initial Code' : `Round ${activeTab - 1}: Previous Repaired Code`}
+                              Original Generated Code
                             </span>
                           </div>
                           <span className="text-[10px] text-rose-400 font-mono">
-                            {beforeCode.split('\n').length} lines
+                            {rawCode.split('\n').length} lines
                           </span>
                         </div>
                         <pre className="p-4 font-mono text-xs text-rose-100/90 overflow-x-auto max-h-[460px] whitespace-pre bg-[#0a0b0f] flex-1">
                           <code>
-                            {beforeCode ? (
-                              beforeCode.split('\n').map((line, lIdx) => (
+                            {rawCode ? (
+                              rawCode.split('\n').map((line, lIdx) => (
                                 <div key={lIdx} className="flex">
                                   <span className="w-8 text-[color:var(--color-ink-faint)] select-none text-right pr-3 opacity-50">
                                     {lIdx + 1}
@@ -1130,21 +1102,44 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                                 </div>
                               ))
                             ) : (
-                              '# File did not exist in previous iteration'
+                              '# Raw code is unavailable'
                             )}
                           </code>
                         </pre>
                       </div>
 
-                      {/* Right Column: Code Now */}
+                      {/* Middle Column: Repair Iteration 1 */}
+                      <div className="rounded-xl border border-amber-500/30 overflow-hidden bg-[#0d0e15] flex flex-col">
+                        <div className="px-4 py-2.5 bg-amber-950/20 border-b border-amber-500/20 flex items-center justify-between text-xs font-mono">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              REPAIR ITERATION 1
+                            </span>
+                            <span className="text-[color:var(--color-ink-muted)] truncate">First Repaired Snapshot</span>
+                          </div>
+                          <span className="text-[10px] text-amber-400 font-mono">{iterationOneCode ? iterationOneCode.split('\n').length : 0} lines</span>
+                        </div>
+                        <pre className="p-4 font-mono text-xs text-amber-100/95 overflow-x-auto max-h-[460px] whitespace-pre bg-[#0a0b0f] flex-1">
+                          <code>
+                            {iterationOneCode ? iterationOneCode.split('\n').map((line, lIdx) => (
+                              <div key={lIdx} className="flex">
+                                <span className="w-8 text-[color:var(--color-ink-faint)] select-none text-right pr-3 opacity-50">{lIdx + 1}</span>
+                                <span className="flex-1">{line || ' '}</span>
+                              </div>
+                            )) : '# Repair Iteration 1 has not run yet'}
+                          </code>
+                        </pre>
+                      </div>
+
+                      {/* Right Column: Current / Repair Iteration 2 */}
                       <div className="rounded-xl border border-emerald-500/30 overflow-hidden bg-[#0d0e15] flex flex-col">
                         <div className="px-4 py-2.5 bg-emerald-950/20 border-b border-emerald-500/20 flex items-center justify-between text-xs font-mono">
                           <div className="flex items-center gap-2">
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                              NOW (REPAIRED)
+                              {activeTab === 2 ? 'REPAIR ITERATION 2' : 'CURRENT REPAIR'}
                             </span>
                             <span className="text-[color:var(--color-ink-muted)] truncate">
-                              Round {activeTab}: Repaired Code
+                              {activeTab === 2 ? 'Second Repaired Snapshot' : `Round ${activeTab}: Repaired Code`}
                             </span>
                           </div>
                           <span className="text-[10px] text-emerald-400 font-mono">
