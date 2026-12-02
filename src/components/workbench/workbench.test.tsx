@@ -301,10 +301,10 @@ describe('GenerateStageView', () => {
 });
 
 describe('CodeFileViewer', () => {
-  it('has no sandbox tab', () => {
+  it('does not render agent logs or a sandbox tab', () => {
     const out = html(<CodeFileViewer files={[file]} agentLogs={[]} />);
     expect(out).toContain('File Tree');
-    expect(out).toContain('Agent Logs');
+    expect(out).not.toContain('Agent Logs');
     expect(out).not.toMatch(/Sandbox/i);
     expect(html(<CodeFileViewer files={[file]} />)).not.toContain('Agent Logs');
   });
