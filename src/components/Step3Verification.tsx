@@ -41,6 +41,7 @@ interface Step3VerificationProps {
   nextButtonLabel?: string;
   prompt?: string;
   automaticOptimizer?: { status: string; message: string };
+  onOpenOptimizer?: () => void;
 }
 
 export const Step3Verification: React.FC<Step3VerificationProps> = ({
@@ -57,6 +58,7 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
   nextButtonLabel = 'Proceed to Optimization →',
   prompt,
   automaticOptimizer,
+  onOpenOptimizer,
 }) => {
   const [showDetailedLogs, setShowDetailedLogs] = useState(false);
   const [showPytestDetails, setShowPytestDetails] = useState(false);
@@ -374,7 +376,18 @@ export const Step3Verification: React.FC<Step3VerificationProps> = ({
                 ['rejected', 'unavailable'].includes(automaticOptimizer.status) ? 'border-amber-300 bg-amber-50 text-amber-950' :
                 'border-blue-200 bg-blue-50 text-blue-950'
               }`} role={['checking', 'running'].includes(automaticOptimizer.status) ? 'status' : 'note'}>
-                <div className="font-semibold">Python optimizer · {automaticOptimizer.status}</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-semibold">Python optimizer · {automaticOptimizer.status}</div>
+                  {onOpenOptimizer && (
+                    <button
+                      type="button"
+                      onClick={onOpenOptimizer}
+                      className="shrink-0 rounded-md border border-current/25 bg-white/70 px-2 py-0.5 text-[10.5px] font-semibold hover:bg-white transition cursor-pointer"
+                    >
+                      Step 7 Workbench →
+                    </button>
+                  )}
+                </div>
                 <p className="mt-1 leading-relaxed">{automaticOptimizer.message}</p>
               </div>
             )}

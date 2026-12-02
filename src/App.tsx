@@ -2,9 +2,10 @@ import { useState, useEffect, useRef } from 'react';
 import { PipelineStep, AIResultData, ApiSettings, AgentLog, PythonAuditFinding, OptimizationResponse, GeneratedCodeFile, InterfaceDefinition, LockedTestSuite, CompareRepairResponse, ImprovedRepairSources } from './types';
 import { generateCodeFromBackend } from './services/aiService';
 import { analyzePythonCode } from './analyzer';
+import { backendBaseUrl } from './api/client';
 import { runBackendVerification, VerificationResponse } from './services/verificationService';
 import { runPythonOptimizer } from './optimizer/optimizerService';
-import type { PipelineResult } from './optimizer/engineTypes';
+import type { LogEntry, PipelineResult } from './optimizer/engineTypes';
 import { findPrimaryPythonFile, hasVerifiedPerformanceImprovement, isEligibleForAutomaticOptimization, replaceOptimizedFile } from './optimizer/verificationIntegration';
 import { runBackendOptimization, runCompareOptimization } from './services/optimizationService';
 import { appendRepairIteration } from './lib/repairIterations';
@@ -16,6 +17,7 @@ import { StepTestsReview } from './components/StepTestsReview';
 import { Step2CodeOutput } from './components/Step2CodeOutput';
 import { Step3Verification } from './components/Step3Verification';
 import { Step4Optimization } from './components/Step4Optimization';
+import { Step5Optimizer, type OptimizerWorkbenchState } from './components/Step5Optimizer';
 import { ProcessingOverlay } from './components/ProcessingOverlay';
 import { ExportModal } from './components/ExportModal';
 import { ApiSettingsModal } from './components/ApiSettingsModal';
@@ -29,11 +31,43 @@ import '../landing_page/src/index.css';
 
 const DEFAULT_PROMPT = '';
 
-type AutomaticOptimizerState = {
-  status: 'idle' | 'checking' | 'running' | 'applied' | 'unchanged' | 'skipped' | 'rejected' | 'unavailable';
-  message: string;
-  result?: PipelineResult;
-};
+type AutomaticOptimizerState = OptimizerWorkbenchState;
+
+function refreshResultFiles(previous: AIResultData, nextFiles: GeneratedCodeFile[]): AIResultData {
+  const analysis = analyzePythonCode(nextFiles);
+  return {
+    ...previous,
+    generatedCode: nextFiles,
+    findings: analysis.findings,
+    techniqueMatrix: analysis.techniqueMatrix,
+    securityChecklist: analysis.securityChecklist,
+    executiveSummary: {
+      ...previous.executiveSummary,
+      totalFindings: analysis.findings.length,
+      criticalCount: analysis.findings.filter(f => f.severity === 'CRITICAL').length,
+      highCount: analysis.findings.filter(f => f.severity === 'HIGH').length,
+      mediumCount: analysis.findings.filter(f => f.severity === 'MEDIUM').length,
+      lowCount: analysis.findings.filter(f => f.severity === 'LOW').length,
+      overallRisk: analysis.findings.some(f => f.severity === 'CRITICAL') ? 'CRITICAL'
+        : analysis.findings.some(f => f.severity === 'HIGH') ? 'HIGH'
+        : analysis.findings.some(f => f.severity === 'MEDIUM') ? 'MEDIUM' : 'LOW',
+      topMustFixes: analysis.findings
+        .filter(f => f.severity === 'CRITICAL' || f.severity === 'HIGH')
+        .slice(0, 3)
+        .map(f => f.title),
+    },
+    mergeGate: {
+      ...previous.mergeGate,
+      verdict: analysis.findings.some(f => f.severity === 'CRITICAL') ? 'BLOCKED'
+        : analysis.findings.some(f => f.severity === 'HIGH') ? 'PASS_WITH_WARNINGS' : 'APPROVED',
+    },
+    metrics: {
+      ...previous.metrics,
+      linterWarnings: analysis.findings.filter(f => f.severity === 'LOW').length,
+      securityVulnerabilitiesCount: analysis.findings.filter(f => f.severity === 'CRITICAL' || f.severity === 'HIGH').length,
+    },
+  };
+}
 
 function createInitialResultData(): AIResultData {
   return {
@@ -207,7 +241,10 @@ export function App() {
   const [backendVerification, setBackendVerification] = useState<VerificationResponse | null>(null);
   const [verificationError, setVerificationError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
-  const [automaticOptimizer, setAutomaticOptimizer] = useState<AutomaticOptimizerState>({ status: 'idle', message: '' });
+  const [automaticOptimizer, setAutomaticOptimizer] = useState<AutomaticOptimizerState>({ status: 'idle', message: '', log: [] });
+  const [preOptimizationFiles, setPreOptimizationFiles] = useState<GeneratedCodeFile[] | null>(null);
+  const [preOptimizationVerification, setPreOptimizationVerification] = useState<VerificationResponse | null>(null);
+  const optimizerAbortRef = useRef<AbortController | null>(null);
   const [optimizationResult, setOptimizationResult] = useState<OptimizationResponse | null>(null);
   const [compareResult, setCompareResult] = useState<CompareRepairResponse | null>(null);
   const [repairError, setRepairError] = useState<string | null>(null);
@@ -263,7 +300,7 @@ export function App() {
 
     if (currentUser?.email || currentUser?.id) {
       try {
-        await fetch('/api/auth/api-settings', {
+        await fetch(`${backendBaseUrl()}/api/auth/api-settings`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -284,9 +321,13 @@ export function App() {
   const runVersion = useRef(0);
   const clearEvidence = () => {
     runVersion.current++;
+    optimizerAbortRef.current?.abort();
+    optimizerAbortRef.current = null;
     setResultData(createInitialResultData());
     setHasGeneratedResult(false);
     setBackendVerification(null);
+    setPreOptimizationFiles(null);
+    setPreOptimizationVerification(null);
     setOptimizationResult(null);
     setCompareResult(null);
     setRepairError(null);
@@ -294,14 +335,24 @@ export function App() {
     setIsProcessing(false);
     setIsVerifying(false);
     setIsOptimizing(false);
-    setAutomaticOptimizer({ status: 'idle', message: '' });
+    setAutomaticOptimizer({ status: 'idle', message: '', log: [] });
   };
 
   const verifyAndAutomaticallyOptimize = async (
     files: GeneratedCodeFile[],
     version: number,
+    options?: { stdin?: string; hints?: string; targetFile?: GeneratedCodeFile },
   ): Promise<VerificationResponse> => {
-    setAutomaticOptimizer({ status: 'checking', message: 'Running locked verification before considering performance rewrites…' });
+    optimizerAbortRef.current?.abort();
+    const abortController = new AbortController();
+    optimizerAbortRef.current = abortController;
+    const logEntries: LogEntry[] = [];
+
+    setAutomaticOptimizer({
+      status: 'checking',
+      message: 'Running locked verification before considering performance rewrites…',
+      log: [],
+    });
     const baseline = await runBackendVerification(
       files,
       lockedTestSuite?.hash,
@@ -315,36 +366,64 @@ export function App() {
       setAutomaticOptimizer({
         status: 'skipped',
         message: `Automatic optimization skipped because baseline verification is ${baseline.overallVerdict}. Resolve correctness or incomplete checks first; optimization will not mask a failing baseline.`,
+        log: logEntries,
       });
       return baseline;
     }
 
-    const mainFile = findPrimaryPythonFile(files, confirmedInterface?.name);
+    const mainFile = options?.targetFile ?? findPrimaryPythonFile(files, confirmedInterface?.name);
     if (!mainFile) {
-      setAutomaticOptimizer({ status: 'skipped', message: 'Automatic optimization skipped: no eligible Python solution file was found.' });
+      setAutomaticOptimizer({
+        status: 'skipped',
+        message: 'Automatic optimization skipped: no eligible Python solution file was found.',
+        log: logEntries,
+      });
       return baseline;
     }
 
-    setAutomaticOptimizer({ status: 'running', message: 'Baseline is verified. Analyzing the Python source in an isolated Pyodide worker…' });
+    setAutomaticOptimizer({
+      status: 'running',
+      message: 'Baseline is verified. Analyzing the Python source in an isolated Pyodide worker…',
+      log: [...logEntries],
+    });
     let optimized: PipelineResult;
     try {
       optimized = await runPythonOptimizer(mainFile.content, {
-        hints: prompt,
+        hints: options?.hints ?? prompt,
+        stdin: options?.stdin ?? '',
+        signal: abortController.signal,
         onProgress: message => {
-          if (version === runVersion.current) setAutomaticOptimizer({ status: 'running', message });
+          if (version === runVersion.current) {
+            setAutomaticOptimizer(prev => ({ ...prev, status: 'running', message, log: [...logEntries] }));
+          }
+        },
+        onLogEntry: entry => {
+          logEntries.push(entry);
+          if (version === runVersion.current) {
+            setAutomaticOptimizer(prev => ({ ...prev, log: [...logEntries] }));
+          }
         },
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (version === runVersion.current) {
-        setAutomaticOptimizer({ status: 'unavailable', message: `Optimizer could not complete; original verified code is retained. ${message}` });
+        setAutomaticOptimizer({
+          status: 'unavailable',
+          message: `Optimizer could not complete; original verified code is retained. ${message}`,
+          log: [...logEntries],
+        });
       }
       return baseline;
     }
     if (version !== runVersion.current) return baseline;
 
     if (!optimized.ok) {
-      setAutomaticOptimizer({ status: 'unavailable', message: `Optimizer analysis failed; original verified code is retained. ${optimized.error || 'Unknown optimizer error.'}`, result: optimized });
+      setAutomaticOptimizer({
+        status: 'unavailable',
+        message: `Optimizer analysis failed; original verified code is retained. ${optimized.error || 'Unknown optimizer error.'}`,
+        result: optimized,
+        log: [...logEntries],
+      });
       return baseline;
     }
     if (!hasVerifiedPerformanceImprovement(optimized)) {
@@ -355,12 +434,18 @@ export function App() {
           ? 'Optimizer proposed rewrites, but could not establish both safe final verification and a trustworthy per-function speedup. The original verified code is retained.'
           : 'Optimizer found no safely verified, benchmark-supported performance improvement; the original code is already at the best supported result for these rules.',
         result: optimized,
+        log: [...logEntries],
       });
       return baseline;
     }
 
     const candidateFiles = replaceOptimizedFile(files, mainFile, optimized.optimized.code);
-    setAutomaticOptimizer({ status: 'running', message: 'A measured rewrite is available. Rechecking the candidate against the locked backend test suite…', result: optimized });
+    setAutomaticOptimizer({
+      status: 'running',
+      message: 'A measured rewrite is available. Rechecking the candidate against the locked backend test suite…',
+      result: optimized,
+      log: [...logEntries],
+    });
     let candidateVerification: VerificationResponse;
     try {
       candidateVerification = await runBackendVerification(
@@ -372,7 +457,12 @@ export function App() {
     } catch (error) {
       if (version !== runVersion.current) return baseline;
       const message = error instanceof Error ? error.message : String(error);
-      setAutomaticOptimizer({ status: 'rejected', message: `Locked-suite re-verification failed; original verified code is retained. ${message}`, result: optimized });
+      setAutomaticOptimizer({
+        status: 'rejected',
+        message: `Locked-suite re-verification failed; original verified code is retained. ${message}`,
+        result: optimized,
+        log: [...logEntries],
+      });
       return baseline;
     }
     if (version !== runVersion.current) return baseline;
@@ -382,11 +472,14 @@ export function App() {
         status: 'rejected',
         message: `Locked-suite re-verification returned ${candidateVerification.overallVerdict}; the optimization was rejected and the original files remain active.`,
         result: optimized,
+        log: [...logEntries],
       });
       return baseline;
     }
 
-    setResultData(previous => ({ ...previous, generatedCode: candidateFiles }));
+    setPreOptimizationFiles(files);
+    setPreOptimizationVerification(baseline);
+    setResultData(previous => refreshResultFiles(previous, candidateFiles));
     setBackendVerification(candidateVerification);
     const claimed = optimized.per_function?.filter(row => row.claimed) ?? [];
     const best = claimed.sort((a, b) => b.ratio - a.ratio)[0];
@@ -394,6 +487,7 @@ export function App() {
       status: 'applied',
       message: `Applied ${optimized.verification?.applied ?? 0} optimizer rewrite(s); locked verification still passes. ${best ? `Measured ${best.ratio.toFixed(2)}× speedup for ${best.name} (${best.orig_ms.toFixed(3)} ms → ${best.opt_ms.toFixed(3)} ms).` : 'Performance measurement passed the engine thresholds.'}`,
       result: optimized,
+      log: [...logEntries],
     });
     return candidateVerification;
   };
@@ -602,14 +696,94 @@ export function App() {
   };
 
   const handleApplyRepairedCode = (repairedFiles: GeneratedCodeFile[]) => {
-    setResultData(prev => ({
-      ...prev,
-      generatedCode: repairedFiles,
-    }));
+    const version = ++runVersion.current;
+    const latestRepairVerdict =
+      (compareResult?.improvedResult?.iterations?.at(-1)?.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict ??
+      (compareResult?.douResult?.iterations?.at(-1)?.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict ??
+      (optimizationResult?.iterations?.at(-1)?.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict;
+
+    setResultData(prev => refreshResultFiles(prev, repairedFiles));
+    setPreOptimizationFiles(null);
+    setPreOptimizationVerification(null);
     setBackendVerification(null);
+    setVerificationError(null);
     setOptimizationResult(null);
     setCompareResult(null);
-    setCurrentStep(4);
+    // Route verified repairs directly into Step 7 (Performance Optimizer);
+    // unverified drafts route to Step 5 (Verification) to surface remaining failures.
+    setCurrentStep(latestRepairVerdict === 'VERIFIED' ? 7 : 5);
+    setIsVerifying(true);
+    void verifyAndAutomaticallyOptimize(repairedFiles, version)
+      .catch(verifyErr => {
+        if (version !== runVersion.current) return;
+        const msg = verifyErr instanceof Error ? verifyErr.message : String(verifyErr);
+        setVerificationError(msg);
+        setAutomaticOptimizer({
+          status: 'unavailable',
+          message: `Verification could not complete on repaired code; automatic optimization was not run. ${msg}`,
+          log: [],
+        });
+      })
+      .finally(() => {
+        if (version === runVersion.current) setIsVerifying(false);
+      });
+  };
+
+  const handleRunManualOptimizer = async ({
+    targetFile,
+    code,
+    stdin,
+    hints,
+  }: {
+    targetFile: GeneratedCodeFile;
+    code: string;
+    stdin: string;
+    hints: string;
+  }) => {
+    const baseFiles = preOptimizationFiles ?? resultData.generatedCode;
+    const updatedFiles = replaceOptimizedFile(baseFiles, targetFile, code);
+    const updatedTarget = { ...targetFile, content: code };
+    const version = ++runVersion.current;
+    setIsVerifying(true);
+    setVerificationError(null);
+    try {
+      await verifyAndAutomaticallyOptimize(updatedFiles, version, {
+        stdin,
+        hints,
+        targetFile: updatedTarget,
+      });
+    } catch (verifyErr) {
+      if (version !== runVersion.current) return;
+      const msg = verifyErr instanceof Error ? verifyErr.message : String(verifyErr);
+      setVerificationError(msg);
+      setAutomaticOptimizer({
+        status: 'unavailable',
+        message: `Verification could not complete; optimization was not run. ${msg}`,
+        log: [],
+      });
+    } finally {
+      if (version === runVersion.current) setIsVerifying(false);
+    }
+  };
+
+  const handleCancelOptimizer = () => {
+    optimizerAbortRef.current?.abort();
+    optimizerAbortRef.current = null;
+  };
+
+  const handleRevertOptimization = () => {
+    if (!preOptimizationFiles) return;
+    const restoredFiles = preOptimizationFiles;
+    const restoredVerification = preOptimizationVerification;
+    setResultData(prev => refreshResultFiles(prev, restoredFiles));
+    if (restoredVerification) setBackendVerification(restoredVerification);
+    setPreOptimizationFiles(null);
+    setPreOptimizationVerification(null);
+    setAutomaticOptimizer(prev => ({
+      ...prev,
+      status: 'unchanged',
+      message: 'Reverted to the verified pre-optimization baseline code.',
+    }));
   };
 
   const handleUpdateFindings = (updatedFindings: PythonAuditFinding[]) => {
@@ -617,9 +791,9 @@ export function App() {
   };
 
   const maxUnlockedStep: PipelineStep = optimizationResult
-    ? 6
+    ? 7
     : backendVerification
-    ? 6
+    ? 7
     : hasGeneratedResult
     ? 5
     : lockedTestSuite?.isLocked
@@ -774,14 +948,19 @@ export function App() {
             title="Verification (Round 0 Diagnostics)"
             stepBadge="Step 5 · Multi-Check Verification"
             backButtonLabel="Back to Code"
-            nextButtonLabel="Proceed to Step 6 (Repair) →"
+            nextButtonLabel={
+              backendVerification?.overallVerdict === 'VERIFIED'
+                ? 'Proceed to Step 7 (Optimize) →'
+                : 'Proceed to Step 6 (Repair) →'
+            }
             onUpdateFindings={handleUpdateFindings}
             onBackToCode={() => setCurrentStep(4)}
             onBackToPrompt={() => setCurrentStep(1)}
             onExport={() => setIsExportModalOpen(true)}
             onProceedToOptimization={() => {
-              setCurrentStep(6);
+              setCurrentStep(backendVerification?.overallVerdict === 'VERIFIED' ? 7 : 6);
             }}
+            onOpenOptimizer={() => setCurrentStep(7)}
             backendVerification={backendVerification}
             verificationError={verificationError}
             isVerifying={isVerifying}
@@ -803,10 +982,30 @@ export function App() {
             onRunOptimization={handleRunOptimization}
             onBackToVerification={() => setCurrentStep(5)}
             onApplyRepairedCode={handleApplyRepairedCode}
+            onProceedToOptimizer={() => setCurrentStep(7)}
             title="Repair & Comparison Pipeline"
             stepBadge="Step 6 · Automated Synthesis Repair"
             apiSettings={generationSettings || apiSettings}
             originalPrompt={prompt}
+          />
+        )}
+
+        {/* Step 7: Verified Complexity & Performance Optimizer (Neural + 40-Rule AST Engine) */}
+        {currentStep === 7 && (
+          <Step5Optimizer
+            files={resultData.generatedCode}
+            preOptimizationFiles={preOptimizationFiles}
+            confirmedInterface={confirmedInterface}
+            lockedTestSuite={lockedTestSuite}
+            prompt={prompt}
+            backendVerification={backendVerification}
+            optimizerState={automaticOptimizer}
+            onRunOptimizer={handleRunManualOptimizer}
+            onCancelOptimizer={handleCancelOptimizer}
+            onRevertOptimization={handleRevertOptimization}
+            onGoToVerification={() => setCurrentStep(5)}
+            onGoToRepair={() => setCurrentStep(6)}
+            onExport={() => setIsExportModalOpen(true)}
           />
         )}
       </main>

@@ -44,6 +44,7 @@ interface Step4OptimizationProps {
   ) => void;
   onBackToVerification: () => void;
   onApplyRepairedCode?: (files: GeneratedCodeFile[]) => void;
+  onProceedToOptimizer?: () => void;
   forcedIteration?: number;
   title?: string;
   stepBadge?: string;
@@ -63,6 +64,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   onRunOptimization,
   onBackToVerification,
   onApplyRepairedCode,
+  onProceedToOptimizer,
   forcedIteration,
   title,
   stepBadge,
@@ -200,7 +202,18 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
               onClick={() => onApplyRepairedCode(currentIteration.repairedFiles)}
               className="btn-primary px-4 py-2 text-sm font-medium transition flex items-center gap-2 cursor-pointer shadow-[0_4px_14px_rgba(124,58,237,0.4)]"
             >
-              <Check className="w-4 h-4" /> Apply Repaired Code
+              <Check className="w-4 h-4" />
+              {(currentIteration.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict === 'VERIFIED'
+                ? 'Apply & Optimize (Step 7) →'
+                : 'Apply Repaired Code'}
+            </button>
+          )}
+          {onProceedToOptimizer && backendVerification?.overallVerdict === 'VERIFIED' && !currentIteration?.repairedFiles?.length && (
+            <button
+              onClick={onProceedToOptimizer}
+              className="btn-primary px-4 py-2 text-sm font-medium transition flex items-center gap-2 cursor-pointer shadow-[0_4px_14px_rgba(124,58,237,0.4)]"
+            >
+              <Sparkles className="w-4 h-4" /> Proceed to Step 7 (Optimize) →
             </button>
           )}
         </div>
@@ -513,14 +526,24 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
 
       {/* Repair Skipped Banner (Requirement 4) */}
       {isRepairSkipped && (
-        <div className="card p-5 border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-3 text-emerald-300 text-sm">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-          <div>
-            <div className="font-bold text-emerald-200">Repair skipped</div>
-            <div className="text-xs text-emerald-300/80 mt-0.5">
-              No confirmed failing program to repair. Round 0 verdict: {summary?.initialVerdict ?? 'NOT_VERIFIED'}.
+        <div className="card p-5 border border-emerald-500/30 bg-emerald-500/10 flex flex-wrap items-center justify-between gap-3 text-emerald-900 text-sm">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <div>
+              <div className="font-bold text-emerald-900">Repair skipped — baseline already passes</div>
+              <div className="text-xs text-emerald-800/85 mt-0.5">
+                No confirmed failing program to repair (Round 0 verdict: {summary?.initialVerdict ?? 'VERIFIED'}). Proceed to Step 7 to run AST &amp; runtime optimization.
+              </div>
             </div>
           </div>
+          {onProceedToOptimizer && (
+            <button
+              onClick={onProceedToOptimizer}
+              className="btn-primary px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Open Step 7 Optimizer →
+            </button>
+          )}
         </div>
       )}
 
