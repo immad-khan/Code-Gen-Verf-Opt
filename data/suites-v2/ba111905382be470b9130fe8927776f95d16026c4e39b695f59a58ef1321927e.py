@@ -1,0 +1,26 @@
+
+import base64
+import marshal
+import zlib
+import hashlib
+import math
+import numpy as np
+import pytest
+from solution import intersection as candidate
+
+inf, nan = math.inf, math.nan
+CASES = marshal.loads(zlib.decompress(base64.b85decode(b'c$|%#OK)6B703ILnQq7S-~dUtZDg!oIAUY*5G-Jm&9Fj)B{oKEVc}JzUiD{aFA>j)cliYV2A0@>_yjX67Okj7vOvO*gfPKXm-|0;>YRVooyFDsoRf0Zsq?CH>*mX!4SK!r48Od8_I?!}>wb6u=fi;E@x|b?pZ`=zez^Z{F4zl?2jTC0bpOzz{|%xe;D7FM9i+Y({_@jbXwk2N=n(im;5dx>Nj~b?wGxfvHxDy`Io8r(oaS~XQJ^Eb(>@y9#LukgxP2rz@Rjv2JiZD1T6paG8u(Yxz#i}>;IuG-ZH)SHKq9)`{+VcCJ#r_oj!T|FbcP4fD<;rv!J)sbcVQi(*AZ7%9APb^hFPyC{-`&tDJ7dX>@opCX95T9BSW?Yj!8J8&`z!_qJb@?f%((!dL<Lcc1!Gnn9G4hCc160qr;Sxb!4&bu|P+3*p8K<BMP0@w;+1#u0=NLu0^I-aYNXJoj~*BV~dVx76(R!QHOeC3(nna;)7n7jm;(itU9+K+t{H+E81+&u^yEK&7F418M0CLEIOk2jr9q{u)AlGP2j*H6Lrv;z_GS0AX`?ZJ3kaRBOF;|G0Q<_1KSpvWjV-v3v*p>z+Q=S?^$$4J!l0oWEzlAT*|RGsw5L+$~v;hLdJ<jqJi~et$|a2)To$!i%hRmi*@G)k{p|77(Wo@iBp269Tjy=hR$xi)ddOAnE<RVLpFi2MMpGl;!}&&O0y9q6BxGI$&h)$p+&Z=kwr)Jsa_V4Y2d^nbHhW6%wA^}>qZEyZvl{{<Do^T*pGkq9HP(hAig!V=!iyJ-nLk;2SzXiVp+!)$y{Un%aFO@hD9biwdm;e8`=mL1tav15CeZ%H_jIL^+2PY4U5jQ{;kg3g3Mv279G*O_90Vm=1(l^#G*5576}XWYtu^Tq^w5tfkhSvjxDmZ(XH#St<42kuLmS@k~ol6@TFQ?l=YgQVa{HJPS5u-YDn7a-}`gjR1-M6<!A23nYQfI9ntCgdsEtd-#RzY5$*l$&p$cq-#;1*|93XHe>kH3AN}SpQU3pbGhp8pZ46EVd<@tNf3Bl{Tz_=7asOyA{NLH;{llB9n!p?rCR;FHT4Y<WwCI@2Qi}qaUI(4@8XaG@0O)Oj9<^86t?m<mEoYWqHy5Cz*GKK6Zm*dQ03A2<?3E}hTUN<qqjPLotd82Ok|-<2f$wP}eCb=(BkeFiwy~Ww5Opr1f>qxVtedtNq1~;h$Zd;c3!;iLBzjFmfo#+ZJ?e!oipY~2Au(+)YFiC>=5peSu4C#whv;RC&IA_iBSU7|V~h2u4Rl5gOOB5WSw++-7vv!W$d=_`eF8vcuO}9n7Yw_^*SLfvZvmMbe)y|$!+;$F5jjExQ(EsUoL~9NiheY+$P(wKMN*I?@pW2=uTkd*7V8B`pU135J4=hss6pMy766GCBsC$B1^9D|)#y^%*t1E9XHyh<KxfpK+6aNHe3VhAeALDW&n+?=IJC%?HPOqO_{-XF9~rV-(5WhpK}re|LAI>1#rgzx`2?aZcS{>h`n%BCkfgX9T@?e_vPKq}$L?EXdhJxfH&%3R(V4(N7bF87irt_|GEB6OcOR6wyz})MwKG$zWGQZ;mj!e}Mu?>nhy+=H|AWH$%AY_OX8i+&^H*Fn*)1T8S!0Wi=#~}*vY<J&Sg+p3h3YLXdEX)ln(>jLGl2{3h8G1lj6dGD*l}57KM)1mO!5}cSyu4*<XixBM#XQePasyzl8%AI3lhr$GLLmkf;dcKSwM1<myjXIl-1LsWLa?&&n+@9*s@4QO?C^&-0;Yvqk-7N?iRDO8<q~zO^lGl2_(57Im1X<PDUN;QHc?1a}i|AT3BR#?QX9Ykg9WKRkr}hj*-Kj^#XF}7t;nhqBCvUK$Z<JbT;(ETa$e*E!GcFK-TzqphX|}%Q|S?BtxdxnZ<gy99WOq8--*v);0iiCg6>_>2}H1pY)U)PWrrljaBI9x<m50pSO@yGh~(K$|5QDlS*?^s5Gy&b6<1kZVs+fi&k{~yPk^L-|q9M{iwC449Q7edKrSO0W8fFAgi@k7MTVfS!5m?)}0~Kz@bGayk*5c&>1y0&!!fu9q1-zk=o@}o6Bv@T*elixkdqruRv#1{mMqrQP!$mM}}-!Gm9(`ZFCAmSvoG&1M!zFEmluPf@}-UE!JD$g|`q<=gBD!=!k|`nj9m6js`-imSiMI%JSsQ4P?sNvB>%Z4mzT5v|is7^!h|Met=Fgy45eOfb7IMRXBg<N0+$TR~DTK#3e5+I?LMAEgGPc3%(nEEC;?%`#pN#i;Y1s7og+ZlQyMf=x8AP#^lfsWa+ru*)T?)O^d7py$2fr61^txVSvuEu3ERvkm<Fj^-7A;8+|PTNRm;~_yMvC{>q{wI_sq=uJ}rPq)i*>h=!AeY^)&BYZ8iqq|{C33S@JgS?qW`CsjsVha^rQ3vaJ1I-(D?7XYir$l_&-ue5UmS$rK^WUrTYEV7WXu;_^H=-mRc35+a~LT~*oy|KS`qjuA3k{tW4kYnGfqO^D^Aa45DB5SBkEwUbwT;(d*Kr_OTMelIhI(|J4#QN{VB0C!%SY%akPgg`FX#P{R5(G&kjD5TeS@|eO2w>F)8cQL~lo+AUEi%1MEmmKy2(otl$|A|!@sT0hf~CcdjURH1+|-e9lSjgMa!zi40+|<FS**6}o2iqRR(tyOJ&;vzTNb?+LBa3BBSUtOe%3e0cB|WspNW3Q31qd4G=O7VB5e;(lpId8%k71$viYsr(x+b8XK91NsPQ2&OD^J*%a?Kix2gfrYoV!ncBjwWKyrlWc=s`Td0lFO$0clAB<7O55C)QE#mJc<D@b-NI-++va|4|T#K}o30mw9PZjs!ojlVWSM>MvaWw(G#uMhQH9~Ro5-R_jW)35D-tR9dF09oQZvdAW|ut>HbskMPD9V2rKlEj%*8F&29pIyLh^h6RT{;Vq6RCd{@q#ju5QCEdg<2nX<Swva4+6I8k3zinEMp(R63j?j&YkUEV>P?VE?MsXGPz-duAVi+{$gr*fAPa9|uWt(W8cQH~y#!>V?ptJ~!>&ay!(^AR3+IBT+FpT<=yAK98Fuv8JHOC7Y)vmi<}iJ|EYeEQUsxn9a8ki9EVA9Yw8(OSYypt;wG+JpS=3%ybjqA)n{qM&vS!MqMHYy5ERrTwVp%}u+%t=80#ZN&iDf14jDW;kk}UwT2Jp-x>ubw>LLli8CDj{{C@VQc6~5n!>R$g*;r#D~)A7opBl@up@E`L4Z%W-lAPQELlny}l8bm?{kahM~7Fl$Wny?VF&OZFG^A|x6_1hgFiLZ%s1D#Pf^r!{BHiv9k7La`YAGb3@HrHK?tVh&suCH}N4M?^i$%a7IE${Z~*89+jhz>f7HuKuG$ad?k-Ys(8y3>vILN;vdRXWf>cHon44v<Cd=N4Ix9a$s+zT@e*ryFX$LPITP%1Pf~J!X|YcDvI>DUdmgOaRD^yqo$MNnS0Sx0aY8i-hMESp}bcl0+sDhgn!8yOm@^AS+6j7FmvcqI2vMf7ECCbtuqt82vJ^bmF|$Zdghiu~<2_=!ibn%X-Y0l~=_wS8|tZVUg`t7F}NZRmMbDniF1WHmhA&bmkf}<(7WIw&lmH4K2FCMdQ4ZE1f`AmJf8=C{*ytSK>gTENRgQvb1q(k;MU77Ld*L*di$(lTlZE)Mk6+$O~jabKfE<N|S8(ww4XEs7<nAY+zkkWc`8b59*fUweJPtz?2*zfUL|}T4WlKDg($GmEy6}LN6oxP`~s=P@axaWsnI-s}{(58J8AWKWkx;Z0!2$dSmwnU5fou@f39~#~om`bZD*~l8_Oz56-cI^<Hu5bLwktE<k4jQ8D3>Avtd)=@`g-Ys+HYW2+Z#vU34>6BXyRvdFUGu0<zp#6yUrI3T<4B3tm9Z$b0ToHz`S*?^Q}ySyfB-WeTRB+5$eYXcn(#7&g?70CYOOX-vXoe5lNy#iT^>*-Rrbm%{}$dt9RNHmbt1Hg{`S8|)KxwC<H$3S-EJ+jEUIWvnaX#Q4j-jDsD`9g2(3%;?<<Tfp`#*YL|AghX{9sp9kb~+u$Htvzd`k5QZ%AA=+ay=@!`v@e*og}^jNq9?Y7a)r+BOP5x2RhzLU0GyXATbNbM8{f`)UPq<O!@{p)Pw~axYZjAB<-a26NU572JRNz>M8@smbJ84?LG>!le`2XAWNJQih(S?o?2x030D?b`6ylhWbe6k|CODLV$hK?2k3S5I=^OahB>uJYQp5q4Rl7`Z}%ueRzROxbViMLVYV$gqVbmBbBoT##(&5`qBgK&vzk;yd)fx}3Xw3jjusYK+K@N^WO`j#WXqCKfh@zkwCHTXskSU2J8g8*YjbK^StRC?m*u3L6dgv=F|hu|q;!Uf709_o+N9FOQ_nA+ruxJQbVTEAkC8=|Hl*_eBuBHP>i}dn@YEvt*Lst75|Ff$lKK@$ykPyO%nJ}S{|8af@+b')))
+
+@pytest.mark.parametrize(
+    "args, expected, hashed",
+    CASES,
+    ids=["case-%04d" % i for i in range(len(CASES))],
+)
+def test_intersection(args, expected, hashed):
+    out = candidate(*args)
+    if hashed:
+        assert isinstance(out, str) and hashlib.sha256(out.encode()).digest() == expected
+        return
+    if out != expected:
+            tol = 0 or (1e-6 if isinstance(expected, float) or (isinstance(expected, (list, tuple)) and expected and all(isinstance(x, float) for x in expected)) else 0)
+            assert tol and type(out) is type(expected) and np.shape(out) == np.shape(expected) and np.allclose(out, expected, rtol=1e-7, atol=tol)

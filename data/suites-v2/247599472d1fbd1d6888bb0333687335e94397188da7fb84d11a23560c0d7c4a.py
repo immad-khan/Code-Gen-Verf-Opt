@@ -1,0 +1,12 @@
+import pytest
+import subprocess
+import sys
+
+CASES = [('4\n3\n13 12 11 10 8 9 7\n1 2 6 E 4 5 3\n3\n13 12 11 10 9 2 7\n1 8 3 4 5 E 6\n3\n13 12 11 10 9 8 7\nE 1 2 3 4 5 6\n15\n14 39 5 10 35 6 52 26 58 54 8 25 16 19 31 56 42 41 33 23 27 44 2 57 36 20 E 29 3 21 46\n9 4 43 49 45 48 28 61 47 60 53 55 1 51 32 13 18 30 38 34 22 17 12 37 7 24 40 11 50 15 59\n', 'SURGERY FAILED\nSURGERY COMPLETE\nrLLLGRGRGRGGLLLLLLLLGRGRGRGRGRGRGRGGLGLLLLLLGRGRGRGRGRGGLGLLLLGRGRGRGGLLGGLGGLLLL\nL llllllurrrrrrd\nR ulllllldrrrrrr\nC lllurrrd\nD CCRRRRRRRCCRRRRRRRR\nF RRDDRRRRRRRDLLLLLLDDLLL\nG FF\nDONE\nSURGERY FAILED\nSURGERY FAILED\n'), ('4\n14\nE 1 2 3 4 5 22 7 44 25 10 11 12 13 14 15 16 17 18 19 20 21 6 23 24 9 26 27 28\n57 56 55 54 53 52 51 50 49 48 47 46 45 8 43 42 41 40 39 38 37 36 35 34 33 32 31 30 29\n2\nE 1 2 3 4\n6 7 8 9 5\n2\nE 1 2 3 4\n9 8 7 6 5\n2\nE 1 2 3 4\n9 8 7 6 5\n', 'SURGERY FAILED\nSURGERY COMPLETE\nrrrrdGLLGLLGLLGLL\nL llllurrrrd\nR ulllldrrrr\nC llurrd\nD CCRRRRRCCRRRRRR\nF RDDRRRRRDLLLLDDLL\nG FF\nDONE\nSURGERY COMPLETE\nrrrrdGLLGLLLLGRGRGGLGLGGLL\nL llllurrrrd\nR ulllldrrrr\nC llurrd\nD CCRRRRRCCRRRRRR\nF RDDRRRRRDLLLLDDLL\nG FF\nDONE\nSURGERY COMPLETE\nrrrrdGLLGLLLLGRGRGGLGLGGLL\nL llllurrrrd\nR ulllldrrrr\nC llurrd\nD CCRRRRRCCRRRRRR\nF RDDRRRRRDLLLLDDLL\nG FF\nDONE\n'), ('4\n3\n4 1 2 3 E 5 6\n13 12 11 10 9 8 7\n1\n4 1 2\n5 E 3\n2\n4 2 3 1 5\n6 9 8 7 E\n1\n4 5 1\n2 E 3\n', 'SURGERY COMPLETE\nrrdGGLGGLLGLLGLLLLLGRGRGRGRGGLGLLLGRGRGGLGLGGLL\nL llllllurrrrrrd\nR ulllllldrrrrrr\nC lllurrrd\nD CCRRRRRRRCCRRRRRRRR\nF RRDDRRRRRRRDLLLLLLDDLLL\nG FF\nDONE\nSURGERY COMPLETE\nrGGLGGLGGLL\nL llurrd\nR ulldrr\nC lurd\nD CCRRRCCRRRR\nF DDRRRDLLDDL\nG FF\nDONE\nSURGERY COMPLETE\nGLLLGLLGRGGLGLGLL\nL llllurrrrd\nR ulllldrrrr\nC llurrd\nD CCRRRRRCCRRRRRR\nF RDDRRRRRDLLLLDDLL\nG FF\nDONE\nSURGERY COMPLETE\nrLLGRGRGGLGLLL\nL llurrd\nR ulldrr\nC lurd\nD CCRRRCCRRRR\nF DDRRRDLLDDL\nG FF\nDONE\n')]
+@pytest.mark.parametrize("stdin, expected", CASES, ids=["case-%04d" % i for i in range(len(CASES))])
+def test_stdio(stdin, expected):
+    run = subprocess.run([sys.executable, '-B', 'solution.py'], input=stdin, text=True, capture_output=True)
+    if run.returncode == 0 and not run.stdout and expected.strip():
+        run = subprocess.run([sys.executable, '-B', '-c', "import solution; fn = getattr(solution, 'VYWHA', None) or getattr(solution, 'main'); fn()"], input=stdin, text=True, capture_output=True)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.strip() == expected.strip()
