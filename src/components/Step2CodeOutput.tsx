@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AIResultData, AgentLog, GeneratedCodeFile } from '../types';
-import { Code2, Check, Copy, Download, ArrowRight, ArrowLeft, RefreshCw, Terminal, FolderTree } from 'lucide-react';
+import { Code2, Check, Copy, Download, ArrowRight, ArrowLeft, RefreshCw, FolderTree } from 'lucide-react';
 import { VisualFileTree } from './VisualFileTree';
 
 interface Step2CodeOutputProps {
@@ -12,14 +12,14 @@ interface Step2CodeOutputProps {
 
 export interface CodeFileViewerProps {
   files: GeneratedCodeFile[];
-  /** Generation log entries; the Agent Logs tab is shown only when provided. */
+  /** Retained for caller compatibility; logs are intentionally not rendered. */
   agentLogs?: AgentLog[];
 }
 
-type ViewerTab = 'tree' | 'code' | 'logs';
+type ViewerTab = 'tree' | 'code';
 
-/** Tabbed viewer for generated files: file tree, source, and (optionally) agent logs. */
-export const CodeFileViewer = ({ files, agentLogs }: CodeFileViewerProps) => {
+/** Tabbed viewer for generated files: file tree and source. */
+export const CodeFileViewer = ({ files }: CodeFileViewerProps) => {
   const [activeFileIndex, setActiveFileIndex] = useState(0);
   const [activeTab, setActiveTab] = useState<ViewerTab>('tree');
   const [copied, setCopied] = useState(false);
@@ -47,7 +47,6 @@ export const CodeFileViewer = ({ files, agentLogs }: CodeFileViewerProps) => {
   const tabs = [
     { id: 'tree' as const, label: 'File Tree', Icon: FolderTree },
     { id: 'code' as const, label: 'Source', Icon: Code2 },
-    ...(agentLogs ? [{ id: 'logs' as const, label: 'Agent Logs', Icon: Terminal }] : []),
   ];
 
   return (
@@ -128,28 +127,6 @@ export const CodeFileViewer = ({ files, agentLogs }: CodeFileViewerProps) => {
         </div>
       )}
 
-      {/* Tab: Logs */}
-      {activeTab === 'logs' && agentLogs && (
-        <div className="p-4 md:p-5 space-y-2.5">
-          {agentLogs.map((log, idx) => (
-            <div key={idx} className="card-quiet p-3.5 flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="w-7 h-7 rounded-lg bg-[#7c3aed]/12 text-[color:var(--color-brand-soft)] flex items-center justify-center shrink-0 mt-0.5">
-                  <Terminal aria-hidden="true" className="w-3.5 h-3.5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[color:var(--color-ink)]">{log.agentName}</span>
-                    <span className="chip text-[10px] px-2 py-0.5">{log.role}</span>
-                  </div>
-                  <p className="text-xs text-[color:var(--color-ink-muted)] mt-0.5">{log.message}</p>
-                </div>
-              </div>
-              <span className="text-[10px] font-mono text-[color:var(--color-ink-faint)] shrink-0">{log.timestamp}</span>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 };
@@ -160,8 +137,16 @@ export const Step2CodeOutput = ({
   onBackToPrompt,
   onRegenerate
 }: Step2CodeOutputProps) => {
+  const [runtimeMs, setRuntimeMs] = useState(0);
+
+  useEffect(() => {
+    const startedAt = performance.now();
+    const timer = window.setInterval(() => setRuntimeMs(performance.now() - startedAt), 100);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const stats: { label: string; value: string; warn?: boolean }[] = [
-    { label: 'Generation time', value: `${(result.metrics.processingTimeMs / 1000).toFixed(1)}s` },
+    { label: 'Runtime', value: `${(runtimeMs / 1000).toFixed(1)}s` },
     { label: 'Files', value: String(result.generatedCode.length) },
   ];
 
@@ -197,7 +182,7 @@ export const Step2CodeOutput = ({
       </div>
 
       {/* Workspace */}
-      <CodeFileViewer files={result.generatedCode} agentLogs={result.agentLogs} />
+      <CodeFileViewer files={result.generatedCode} />
 
       {/* Footer actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
