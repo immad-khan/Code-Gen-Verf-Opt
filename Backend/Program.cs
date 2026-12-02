@@ -91,6 +91,8 @@ if (!string.IsNullOrEmpty(connectionString))
                     ALTER TABLE users ADD COLUMN IF NOT EXISTS ""LlmApiKey"" character varying(500);
                     ALTER TABLE users ADD COLUMN IF NOT EXISTS ""LlmModel"" character varying(100);
                     ALTER TABLE users ADD COLUMN IF NOT EXISTS ""ApiSettingsJson"" text;
+                    ALTER TABLE audit_generations ADD COLUMN IF NOT EXISTS ""PipelineStateJson"" text NOT NULL DEFAULT '{}';
+                    ALTER TABLE audit_generations ADD COLUMN IF NOT EXISTS ""PipelineStage"" character varying(30) NOT NULL DEFAULT 'prompt';
                 ");
             }
             catch (Exception schemaEx)
