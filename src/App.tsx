@@ -261,6 +261,22 @@ export function App() {
       localStorage.setItem('maci_api_settings_v2', JSON.stringify(s));
     } catch {}
 
+    if (currentUser?.email || currentUser?.id) {
+      try {
+        await fetch('/api/auth/api-settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.id,
+            email: currentUser.email,
+            llmProvider: s.provider,
+            llmApiKey: s.apiKey,
+            llmModel: s.model,
+            apiSettingsJson: JSON.stringify(s),
+          }),
+        });
+      } catch {}
+    }
   };
 
   const [generationSettings, setGenerationSettings] = useState<ApiSettings | null>(null);
