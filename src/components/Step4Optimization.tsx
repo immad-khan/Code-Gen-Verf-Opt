@@ -520,7 +520,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
           <div className="flex items-center gap-3">
             <div className="w-5 h-5 border-2 border-[color:var(--color-brand-soft)] border-t-transparent rounded-full animate-spin"></div>
             <h3 className="text-sm font-bold text-[color:var(--color-ink)]">
-              Executing Dou et al. 2-Iteration Repair Pipeline...
+              Executing Repairs
             </h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-[color:var(--color-ink-muted)] mt-1">
