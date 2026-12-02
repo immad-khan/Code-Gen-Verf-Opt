@@ -93,7 +93,10 @@ public class OptimizationService
         var previousVerification = initialVerification;
         var episodicHistory = new List<string>();
 
-        // Requirement 4: If no check fails initially, SKIP repair. Do not call the LLM.
+        // Repair is also needed when locked tests pass but the separate verification
+        // score is incomplete. Unit-test passing rate and verification score are
+        // intentionally different metrics; a 100% pytest rate must not hide
+        // non-unit SKIP/ERROR/FAIL gates.
         if (TestOutcome(initialVerification) != false)
         {
             _logger.LogInformation("No confirmed initial program failure; skipping repair.");
@@ -750,7 +753,23 @@ public class OptimizationService
         }
         else
         {
-            errorLogSb.AppendLine("Compilation or execution check failed.");
+            var gaps = verification?.Techniques
+                .Where(t => t.Id != 3 && t.Status is "SKIP" or "ERROR" or "FAIL")
+                .ToList() ?? new List<VerificationTechnique>();
+
+            if (gaps.Count > 0)
+            {
+                errorLogSb.AppendLine("The locked unit tests pass, but the verification score is incomplete. Improve the non-unit verification gates below without changing tests:");
+                foreach (var gap in gaps.Take(8))
+                {
+                    var detail = string.IsNullOrWhiteSpace(gap.Details) ? "No additional details." : gap.Details;
+                    errorLogSb.AppendLine($"- {gap.Name} [{gap.Status}]: {detail}");
+                }
+            }
+            else
+            {
+                errorLogSb.AppendLine("Compilation or execution check failed.");
+            }
         }
 
         if (mode is "dou" or "dou_no_bt")
@@ -815,8 +834,40 @@ public class OptimizationService
     {
         var tests = result?.Techniques.FirstOrDefault(t => t.Id == 3);
         if (tests?.Status == "FAIL" || result?.Techniques.Any(t => (t.Id is 1 or 2) && t.Status == "FAIL") == true) return false;
-        if (tests?.Status == "PASS" && result!.Metrics.TotalTests > 0 && result.Metrics.FailedTests == 0) return true;
+        if (tests?.Status == "PASS" && result!.Metrics.TotalTests > 0 && result.Metrics.FailedTests == 0)
+            return HasVerificationGaps(result) ? false : true;
         return null;
+    }
+
+    private static bool HasVerificationGaps(VerificationResponse result)
+    {
+        // Technique 3 is the locked unit-test rate and is deliberately excluded.
+        // The repair gate must use the complete verification result, not only the
+        // pytest passing rate. Different verification paths use SKIP, SKIPPED,
+        // SKIPPED_UPSTREAM, NO_TESTS, or ERROR for incomplete non-unit checks.
+        if (result.Techniques.Any(t => t.Id != 3 && IsIncompleteOrFailingStatus(t.Status)))
+            return true;
+
+        if (result.Techniques.Any(t => t.Id != 3 && !string.Equals(t.Status, "PASS", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        if (result.TotalSkipped > 0 || result.TotalFailed > 0)
+            return true;
+
+        var prompt = result.IndependentChecks?.PromptExamples;
+        if (prompt?.Executed == true && prompt.FailedExamples > 0)
+            return true;
+
+        var fuzz = result.IndependentChecks?.FuzzCheck;
+        return fuzz?.Executed == true &&
+               (fuzz.HasUnexpectedException || fuzz.HasWrongReturnType || fuzz.HasTimeout ||
+                fuzz.TimedOut || !string.IsNullOrWhiteSpace(fuzz.HarnessError));
+    }
+
+    private static bool IsIncompleteOrFailingStatus(string? status)
+    {
+        return status?.Trim().ToUpperInvariant() is
+            "SKIP" or "SKIPPED" or "SKIPPED_UPSTREAM" or "NO_TESTS" or "ERROR" or "FAIL";
     }
 
     private OptimizationSummary BuildSummary(
