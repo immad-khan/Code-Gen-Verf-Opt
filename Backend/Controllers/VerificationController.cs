@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Backend.Data;
+using Backend.Data.Entities;
 using Backend.Models;
 using Backend.Services;
 using Backend.Services.Verification;
@@ -13,17 +16,20 @@ public class VerificationController : ControllerBase
     private readonly ILockedTestStore _lockedTestStore;
     private readonly IIndependentChecksService? _independentChecksService;
     private readonly WebStrictGatesService? _strictGatesService;
+    private readonly AppDbContext? _db;
 
     public VerificationController(
         VerificationService verificationService,
         ILockedTestStore lockedTestStore,
         IIndependentChecksService? independentChecksService = null,
-        WebStrictGatesService? strictGatesService = null)
+        WebStrictGatesService? strictGatesService = null,
+        AppDbContext? db = null)
     {
         _verificationService = verificationService;
         _lockedTestStore = lockedTestStore;
         _independentChecksService = independentChecksService;
         _strictGatesService = strictGatesService;
+        _db = db;
     }
 
     [HttpPost]
@@ -73,6 +79,27 @@ public class VerificationController : ControllerBase
         }
 
         RecomputeVerdict(result);
+
+        if (_db != null)
+        {
+            try
+            {
+                _db.Verifications.Add(new VerificationEntity
+                {
+                    OverallVerdict = result.OverallVerdict ?? "UNKNOWN",
+                    PassRate = result.PassRate,
+                    TotalPassed = result.TotalPassed,
+                    TotalFailed = result.TotalFailed,
+                    TotalSkipped = result.TotalSkipped,
+                    TotalDurationMs = result.TotalDurationMs,
+                    TechniquesJson = JsonSerializer.Serialize(result.Techniques),
+                    MetricsJson = JsonSerializer.Serialize(result.Metrics),
+                    CreatedAt = DateTime.UtcNow
+                });
+                await _db.SaveChangesAsync();
+            }
+            catch { }
+        }
         return Ok(result);
     }
 
