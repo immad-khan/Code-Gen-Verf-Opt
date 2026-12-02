@@ -3,6 +3,7 @@ import { History, ArrowLeft, ArrowRight, Trash2, Clock, Search, Code2, CheckCirc
 
 export interface HistoryItem {
   id: string;
+  pipelineId?: string;
   prompt: string;
   timestamp: string;
   provider?: string;
@@ -13,6 +14,7 @@ export interface HistoryItem {
 interface HistoryPageProps {
   history: HistoryItem[];
   onSelectPrompt: (prompt: string) => void;
+  onSelectPipeline?: (item: HistoryItem) => void;
   onClearHistory: () => void;
   onDeleteHistoryItem: (id: string) => void;
   onBackToPipeline: () => void;
@@ -44,6 +46,7 @@ const TEMPLATE_PROMPTS = [
 export const HistoryPage: React.FC<HistoryPageProps> = ({
   history,
   onSelectPrompt,
+  onSelectPipeline,
   onClearHistory,
   onDeleteHistoryItem,
   onBackToPipeline,
@@ -210,7 +213,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
 
                 <button
                   onClick={() => {
-                    onSelectPrompt(item.prompt);
+                    if (item.pipelineId && onSelectPipeline) onSelectPipeline(item);
+                    else onSelectPrompt(item.prompt);
                     onBackToPipeline();
                   }}
                   className="btn-primary px-4 py-2 text-xs font-semibold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs transition"
