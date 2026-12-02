@@ -501,7 +501,11 @@ public class OptimizationService
         var report = new BugTaxonomyReport();
         var classifiedBugs = new List<BugClassification>();
 
-        foreach (var technique in verification.Techniques.Where(t => (t.Id is >= 1 and <= 3) && t.Status == "FAIL"))
+        // Runtime trace is technique 4. Omitting it here caused concrete runtime
+        // failures (for example TypeError stack traces) to be invisible to taxonomy,
+        // findings reduction, and the repair prompt despite appearing in verification.
+        foreach (var technique in verification.Techniques.Where(t =>
+                     t.Id is >= 1 and <= 4 && string.Equals(t.Status, "FAIL", StringComparison.OrdinalIgnoreCase)))
         {
             foreach (var issue in technique.Issues)
             {
