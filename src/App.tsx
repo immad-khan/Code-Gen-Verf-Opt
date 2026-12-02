@@ -8,6 +8,7 @@ import { runPythonOptimizer } from './optimizer/optimizerService';
 import type { LogEntry, PipelineResult } from './optimizer/engineTypes';
 import { findPrimaryPythonFile, hasVerifiedPerformanceImprovement, isEligibleForAutomaticOptimization, replaceOptimizedFile } from './optimizer/verificationIntegration';
 import { runBackendOptimization, runCompareOptimization } from './services/optimizationService';
+import { fetchPipelineHistory, fetchPipelineSnapshot, savePipelineSnapshot, type PersistedPipelineState } from './services/pipelinePersistenceService';
 import { appendRepairIteration } from './lib/repairIterations';
 import { Header } from './components/Header';
 import { PipelineNav } from './components/PipelineNav';
@@ -202,6 +203,25 @@ export function App() {
       return [];
     }
   });
+  const pipelineIdRef = useRef<string | null>(null);
+  const snapshotTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    void fetchPipelineHistory().then(items => {
+      const persisted: HistoryItem[] = items.map(item => ({
+        id: item.id,
+        pipelineId: item.id,
+        prompt: item.prompt,
+        timestamp: new Date(item.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+        provider: item.provider,
+        model: item.model,
+        verdict: item.stage,
+      }));
+      setHistoryItems(current => [...persisted, ...current.filter(item => !item.pipelineId)].slice(0, 30));
+    }).catch(() => {
+      // Local history remains available when the database is temporarily offline.
+    });
+  }, []);
 
   const handleSelectHistoryPrompt = (selectedPrompt: string) => {
     clearEvidence();
@@ -212,6 +232,31 @@ export function App() {
     setCurrentStep(1);
     setActiveView('pipeline');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectHistoryPipeline = async (item: HistoryItem) => {
+    if (!item.pipelineId) return handleSelectHistoryPrompt(item.prompt);
+    try {
+      const snapshot = await fetchPipelineSnapshot(item.pipelineId);
+      const state = snapshot.state as PersistedPipelineState;
+      pipelineIdRef.current = item.pipelineId;
+      clearEvidence();
+      setPrompt(state.prompt);
+      setConfirmedInterface(state.confirmedInterface);
+      setLockedTestSuite(state.lockedTestSuite);
+      setBenchmarkInfo(state.benchmarkInfo);
+      setResultData(state.resultData);
+      setHasGeneratedResult(state.hasGeneratedResult);
+      setBackendVerification(state.backendVerification);
+      setOptimizationResult(state.optimizationResult);
+      setCompareResult(state.compareResult);
+      setGenerationSettings(state.generationSettings);
+      setCurrentStep(state.currentStep);
+      setActiveView('pipeline');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      handleSelectHistoryPrompt(item.prompt);
+    }
   };
 
   const handleClearHistory = () => {
@@ -317,6 +362,37 @@ export function App() {
   };
 
   const [generationSettings, setGenerationSettings] = useState<ApiSettings | null>(null);
+
+  useEffect(() => {
+    if (!prompt.trim()) return;
+    if (snapshotTimerRef.current != null) window.clearTimeout(snapshotTimerRef.current);
+    snapshotTimerRef.current = window.setTimeout(() => {
+      const state: PersistedPipelineState = {
+        prompt,
+        confirmedInterface,
+        lockedTestSuite,
+        benchmarkInfo,
+        resultData,
+        hasGeneratedResult,
+        backendVerification,
+        optimizationResult,
+        compareResult,
+        generationSettings,
+        currentStep,
+      };
+      void savePipelineSnapshot(pipelineIdRef.current, state).then(id => {
+        pipelineIdRef.current = id;
+        setHistoryItems(items => items.map(item =>
+          item.prompt === prompt.trim() ? { ...item, id, pipelineId: id } : item,
+        ));
+      }).catch(() => {});
+    }, 500);
+    return () => {
+      if (snapshotTimerRef.current != null) window.clearTimeout(snapshotTimerRef.current);
+    };
+  }, [prompt, confirmedInterface, lockedTestSuite, benchmarkInfo, resultData, hasGeneratedResult,
+    backendVerification, optimizationResult, compareResult, generationSettings, currentStep]);
+
   // In-flight results belong to one input, test lock, and code snapshot.
   const runVersion = useRef(0);
   const clearEvidence = () => {
@@ -1015,6 +1091,7 @@ export function App() {
         <HistoryPage
           history={historyItems}
           onSelectPrompt={handleSelectHistoryPrompt}
+          onSelectPipeline={handleSelectHistoryPipeline}
           onClearHistory={handleClearHistory}
           onDeleteHistoryItem={handleDeleteHistoryItem}
           onBackToPipeline={() => setActiveView('pipeline')}
