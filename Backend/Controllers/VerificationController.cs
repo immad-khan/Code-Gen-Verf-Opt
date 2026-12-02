@@ -84,10 +84,10 @@ public class VerificationController : ControllerBase
         {
             try
             {
-                _db.Verifications.Add(new VerificationEntity
+                _db.VerificationRuns.Add(new VerificationEntity
                 {
                     OverallVerdict = result.OverallVerdict ?? "UNKNOWN",
-                    PassRate = result.PassRate,
+                    PassRate = result.Metrics.PassRate,
                     TotalPassed = result.TotalPassed,
                     TotalFailed = result.TotalFailed,
                     TotalSkipped = result.TotalSkipped,
