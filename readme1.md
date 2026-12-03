@@ -63,6 +63,7 @@ Its subfolders are described below.
 - `RepairAccountingTests.cs` — Tests repair accounting in the backend.
 - `RepairPhaseDTests.cs` — Tests the repair workflow.
 - `RepairPromptBuilderTests.cs` — Tests repair prompt builder in the backend.
+- `WebVerificationChecksTests.cs` — Tests the shared web verification checks used during repair.
 - `RepairRequestValidatorTests.cs` — Tests repair request validator in the backend.
 - `RepairResponseParserTests.cs` — Tests repair response parser in the backend.
 - `RepairWireContractTests.cs` — Tests the data sent and received for repair requests.
@@ -160,6 +161,7 @@ Its subfolders are described below.
 - `PythonToolHealthService.cs` — Checks whether required Python tools are available.
 - `PythonToolStartupValidator.cs` — Checks Python tool availability when the backend starts.
 - `WebStrictGatesService.cs` — Runs stricter Python checks for the web workflow.
+- `WebVerificationChecks.cs` — Adds the same extra checks to web verification and repair results.
 
 ## `Backend/Services/Verification/Context/` — Data shared while the verification checks run.
 
@@ -487,6 +489,7 @@ Its subfolders are described below.
 - `Step3Verification.tsx` — Shows code verification checks and findings.
 - `Step4Optimization.tsx` — Shows repair and optimization results.
 - `Step5Optimizer.tsx` — TypeScript UI for running code optimization, viewing results, and applying or reverting changes.
+- `Step6Results.tsx` — Shows generated, repaired, and optimized code and their results side by side.
 - `StepTestsReview.tsx` — Lets users review and lock generated tests.
 - `VisualFileTree.tsx` — Shows generated files as a file tree.
 
@@ -558,6 +561,10 @@ Its subfolders are described below.
 - `pytestLog.ts` — Helpers for reading pytest output.
 - `repairIterations.test.ts` — Tests repair iterations in the frontend.
 - `repairIterations.ts` — Helpers for working with repair iteration results.
+- `resultStages.ts` — Keeps each code version together with its own verification result.
+- `resultStages.test.tsx` — Tests the results comparison and matching of code with verification.
+- `sessionReport.ts` — Creates and downloads a report of the available pipeline results.
+- `sessionReport.test.tsx` — Tests report contents, missing data, and downloads.
 - `repairSettings.properties.test.ts` — Tests repair settings.properties in the frontend.
 - `repairSettings.test.ts` — Tests repair settings in the frontend.
 - `repairSettings.ts` — Defines and checks repair settings.

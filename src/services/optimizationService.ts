@@ -1,13 +1,16 @@
-import type { ApiSettings, GeneratedCodeFile, OptimizationResponse, CompareRepairResponse, ImprovedRepairSources } from '../types';
+import type { ApiSettings, GeneratedCodeFile, OptimizationResponse, CompareRepairResponse, ImprovedRepairSources, InterfaceDefinition } from '../types';
 import type { VerificationResponse } from './verificationService';
 import { backendBaseUrl } from '../api/client';
 
 export interface RunOptimizationParams {
   files: GeneratedCodeFile[];
   originalPrompt: string;
+  confirmedInterface?: string;
+  interface?: InterfaceDefinition;
   apiSettings: ApiSettings;
   verificationResult?: VerificationResponse | null;
   maxIterations?: number;
+  startIteration?: number;
   lockedTestHash?: string;
   mode?: 'dou' | 'improved' | 'compare';
   improvedSources?: ImprovedRepairSources;

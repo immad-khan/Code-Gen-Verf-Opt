@@ -18,3 +18,15 @@ it('sends the selected mode, locked hash and two-round budget', async () => {
   await expect(runBackendOptimization({ ...request, mode: 'improved' })).resolves.toEqual({ iterations: [] });
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ repairMode: 'improved', lockedTestHash: 'locked', maxIterations: 2 });
 });
+
+
+it('sends the confirmed interface and explicitly enabled test feedback for interactive repair', async () => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ iterations: [] }));
+  vi.stubGlobal('fetch', fetch);
+  await runBackendOptimization({ ...request, mode: 'improved', confirmedInterface: 'def f(x):',
+    interface: { name: 'f', signature: 'def f(x):', docstring: '' },
+    improvedSources: { visibleTestDetail: true, promptOnly: true, staticAnalysis: true, history: true } });
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
+    confirmedInterface: 'def f(x):', interface: { name: 'f' }, improvedSources: { visibleTestDetail: true },
+  });
+});

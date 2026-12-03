@@ -74,9 +74,9 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   apiSettings,
   originalPrompt,
 }) => {
-  const repairMode = 'dou' as const;
+  const repairMode = 'improved' as const;
   const sources: ImprovedRepairSources = {
-    visibleTestDetail: false,
+    visibleTestDetail: true,
     promptOnly: true,
     staticAnalysis: true,
     history: true,
@@ -103,7 +103,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
     ? initialDiagnosis
     : (iterations.find(it => it.iterationNumber === activeTab + 1)?.diagnosis || finalDiagnosis);
   const latestVerification = iterations.at(-1)?.reVerification as { overallVerdict?: string } | undefined;
-  const canRunSecondIteration = iterations.length === 1 || summary?.iterationsPerformed === 1;
+  const canRunSecondIteration = iterations.length === 1 && latestVerification?.overallVerdict !== 'VERIFIED';
   const findingKey = (bug: BugClassification) => [
     bug.taxonomyId,
     (bug.file || '').toLowerCase().replace(/\\\\/g, '/'),
@@ -223,7 +223,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
             )}
           </div>
           <p className="text-xs text-[color:var(--color-ink-muted)] mt-1">
-            Run one self-critique repair at a time. Review each verified snapshot before deciding whether to start the next iteration.
+            Run up to two repair attempts. Each attempt is re-verified before the next one.
           </p>
         </div>
 
@@ -234,7 +234,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
             className="btn-ghost px-4 py-2 text-sm font-medium transition flex items-center gap-2 cursor-pointer border border-[color:var(--color-hairline)]"
           >
             <RefreshCw className={`w-4 h-4 ${isOptimizing ? 'animate-spin' : ''}`} />
-            {isOptimizing ? 'Repairing...' : iterations.length === 0 ? 'Run Iteration 1' : canRunSecondIteration ? 'Run Iteration 2' : 'Run Repair Again'}
+            {isOptimizing ? 'Repairing...' : iterations.length === 0 ? 'Run Repair' : canRunSecondIteration ? 'Run Iteration 2' : 'Run Repair Again'}
           </button>
 
           {onProceedNext && (
@@ -279,7 +279,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
               Repair Methodology:
             </span>
             <p className="text-[11.5px] text-[color:var(--color-ink-muted)] mt-0.5">
-              Run the Dou repair process as a bounded two-iteration pipeline. Review Iteration 1, then start Iteration 2 when needed.
+              Structured repair sends your task, interface, code, and reported verification errors to your selected AI provider. Test failure logs may reveal test inputs and expected outputs. A second attempt runs only when the first still fails.
             </p>
           </div>
           <span className="px-3 py-1.5 rounded-lg bg-[color:var(--color-surface-2)] border border-[color:var(--color-hairline)] text-xs font-bold text-[color:var(--color-brand-soft)]">
@@ -511,9 +511,9 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
           <div className="flex items-center gap-3">
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             <div>
-              <div className="font-bold text-emerald-900">Repair skipped — baseline already passes</div>
+              <div className="font-bold text-emerald-900">{summary?.initialVerdict === 'VERIFIED' ? 'Repair skipped — baseline already passes' : 'Repair skipped — no confirmed failure'}</div>
               <div className="text-xs text-emerald-800/85 mt-0.5">
-                No confirmed failing program to repair (Round 0 verdict: {summary?.initialVerdict ?? 'VERIFIED'}). Proceed to Step 7 to run AST &amp; runtime optimization.
+                No confirmed failing program to repair (Round 0 verdict: {summary?.initialVerdict ?? 'unknown'}). Unavailable or skipped checks do not count as passing.
               </div>
             </div>
           </div>

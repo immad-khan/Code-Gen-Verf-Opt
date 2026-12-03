@@ -314,3 +314,85 @@ public class RepairPromptBuilderTests
             lesson);
     }
 }
+
+public class ImprovedRepairDiagnosticsTests
+{
+    private static readonly TaxonomyProvider Taxonomy = TaxonomyProvider.LoadOrThrow(
+        Path.Combine(AppContext.BaseDirectory, "shared", "taxonomy.v1.json"));
+
+    [Fact]
+    public void ImprovedModeIncludesAllObservedFailuresAndInterfaceWithoutTestSource()
+    {
+        var files = new List<GeneratedCodeFile>
+        {
+            new() { Name = "solution.py", Path = "solution.py", Content = "def f(x): return 0" },
+            new() { Name = "test_solution.py", Path = "test_solution.py", Category = "test", Content = "SECRET_TEST_SOURCE" }
+        };
+        var report = new VerificationResponse
+        {
+            Techniques =
+            [
+                new() { Id = 3, Name = "Unit tests", Status = "FAIL", Details = "FULL_PYTEST_LOG",
+                    Issues = Enumerable.Range(1, 5).Select(i => new VerificationIssue { File = "solution.py", Message = $"FAILURE_{i}" }).ToList() },
+                new() { Id = 5, Name = "Type Checking", Status = "FAIL", Details = "MYPY_REPORT",
+                    Issues = Enumerable.Range(1, 6).Select(i => new VerificationIssue { File = "solution.py", Message = $"TYPE_{i}" }).ToList() },
+                new() { Id = 7, Name = "Security", Status = "SKIP", Details = "TOOL_NOT_RUN" },
+            ],
+            IndependentChecks = new IndependentChecksResult { FuzzCheck = new FuzzCheckResult { FailureDetails = "FUZZ_FAILURE" } },
+        };
+        var prompt = new RepairPromptBuilder(Taxonomy).BuildImproved(
+            "ORIGINAL_SPEC", files, report, sources: new ImprovedRepairSources { VisibleTestDetail = true },
+            confirmedInterface: "def f(x):");
+        foreach (var text in new[] { "ORIGINAL_SPEC", "def f(x):", "FAILURE_5", "FULL_PYTEST_LOG", "TYPE_6", "MYPY_REPORT", "TOOL_NOT_RUN", "FUZZ_FAILURE" })
+            Assert.Contains(text, prompt);
+        Assert.DoesNotContain("SECRET_TEST_SOURCE", prompt);
+        Assert.Contains("checks that did not run are unknown", prompt);
+    }
+
+    [Fact]
+    public void ImprovedModeCanWithholdTestDetails()
+    {
+        var report = new VerificationResponse
+        {
+            Techniques = [new() { Id = 3, Name = "Unit tests", Status = "FAIL", Details = "PRIVATE_TEST_TRACE" }],
+        };
+        var prompt = new RepairPromptBuilder(Taxonomy).BuildImproved("spec", [], report,
+            sources: new ImprovedRepairSources { VisibleTestDetail = false });
+        Assert.DoesNotContain("PRIVATE_TEST_TRACE", prompt);
+    }
+}
+
+public class ImprovedRepairRoundTests
+{
+    [Fact]
+    public void SecondAttemptUsesAllFailuresFromItsLatestVerification()
+    {
+        var taxonomy = TaxonomyProvider.LoadOrThrow(Path.Combine(AppContext.BaseDirectory, "shared", "taxonomy.v1.json"));
+        var builder = new RepairPromptBuilder(taxonomy);
+        var files = new List<GeneratedCodeFile> { new() { Name = "solution.py", Path = "solution.py", Content = "def f(x): return x" } };
+        var roundOne = new VerificationResponse
+        {
+            Techniques =
+            [
+                new() { Id = 3, Name = "Unit tests", Status = "FAIL", Details = "ROUND_ONE_TEST_FAILURE" },
+                new() { Id = 5, Name = "Type Checking", Status = "FAIL", Details = "ROUND_ONE_TYPE_FAILURE" },
+                new() { Id = 9, Name = "Hypothesis", Status = "FAIL", Details = "ROUND_ONE_FUZZ_FAILURE" },
+            ]
+        };
+        var prompt = builder.BuildImproved("ORIGINAL_TASK", files, roundOne, iteration: 2, budget: 2,
+            lessons: ["First repair did not resolve all failures."], sources: new ImprovedRepairSources { VisibleTestDetail = true }, confirmedInterface: "def f(x):");
+        foreach (var value in new[] { "Iteration 2 of 2", "ORIGINAL_TASK", "def f(x):", "ROUND_ONE_TEST_FAILURE", "ROUND_ONE_TYPE_FAILURE", "ROUND_ONE_FUZZ_FAILURE", "First repair did not resolve all failures" })
+            Assert.Contains(value, prompt);
+    }
+
+    [Fact]
+    public void ImprovedRepairRunsOnVerificationOnlyFailureButNotOnMissingChecksAlone()
+    {
+        var method = typeof(Backend.Services.OptimizationService).GetMethod("ImprovedRepairOutcome", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        bool? Outcome(VerificationResponse r) => (bool?)method.Invoke(null, [r]);
+        Assert.False(Outcome(new VerificationResponse { Techniques = [new() { Id = 5, Name = "Type Checking", Status = "FAIL" }, new() { Id = 3, Name = "Unit tests", Status = "SKIP" }] }));
+        Assert.False(Outcome(new VerificationResponse { IndependentChecks = new IndependentChecksResult { PromptExamples = new PromptExamplesCheckResult { Executed = true, FailedExamples = 1 } } }));
+        Assert.Null(Outcome(new VerificationResponse { OverallVerdict = "NOT_VERIFIED", Techniques = [new() { Id = 3, Name = "Unit tests", Status = "SKIP" }] }));
+        Assert.True(Outcome(new VerificationResponse { OverallVerdict = "VERIFIED" }));
+    }
+}

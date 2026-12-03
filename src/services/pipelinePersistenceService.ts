@@ -4,6 +4,9 @@ import type {
   LockedTestSuite, OptimizationResponse, PipelineStep,
 } from '../types';
 import type { VerificationResponse } from './verificationService';
+import type { ResultStages } from '../lib/resultStages';
+import type { OptimizerWorkbenchState } from '../components/Step5Optimizer';
+import type { GeneratedCodeFile } from '../types';
 
 export interface PersistedPipelineState {
   prompt: string;
@@ -17,6 +20,12 @@ export interface PersistedPipelineState {
   compareResult: CompareRepairResponse | null;
   generationSettings: ApiSettings | null;
   currentStep: PipelineStep;
+  resultStages?: ResultStages;
+  preOptimizationFiles?: GeneratedCodeFile[] | null;
+  preOptimizationVerification?: VerificationResponse | null;
+  automaticOptimizer?: OptimizerWorkbenchState;
+  reportRepairResult?: OptimizationResponse | null;
+  reportCompareResult?: CompareRepairResponse | null;
 }
 
 export interface PipelineHistoryRecord {
