@@ -205,16 +205,12 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
           ) : (
             <button
               onClick={handleTriggerRun}
-              disabled={!selectedFile || !codeDraft.trim() || !baselineVerified}
-              title={
-                !baselineVerified
-                  ? 'Baseline must pass locked verification (VERIFIED) before optimization runs.'
-                  : 'Run verified AST & algorithmic optimization'
-              }
+              disabled={!selectedFile || !codeDraft.trim()}
+              title="Run AST & algorithmic optimization; candidates must still pass differential and locked verification before application."
               className="btn-primary px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Play className="w-3.5 h-3.5" />
-              {optimizerState.result ? 'Re-Run Verified Optimizer' : 'Run Verified Optimizer'}
+              {optimizerState.result ? 'Re-Run Optimizer' : 'Run Optimizer'}
             </button>
           )}
         </div>
@@ -314,7 +310,7 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
                 'Original verified code retained (no faster rewrite claimed).'
               ) : optimizerState.status === 'rejected' ? (
                 <span className="text-amber-700 font-medium">
-                  Candidate rejected — original verified code retained.
+                  Candidate rejected — original code retained.
                 </span>
               ) : (
                 'Optimized candidates replace baseline only if locked suite stays VERIFIED.'
@@ -324,15 +320,15 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
         </div>
       </div>
 
-      {/* Status Notice / Unverified Baseline Guard */}
+      {/* Baseline status and optimization safety notice */}
       {!baselineVerified ? (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="font-bold text-sm">
-              Baseline is {backendVerification?.overallVerdict || 'not verified yet'} — repair correctness before optimizing
+              Baseline is {backendVerification?.overallVerdict || 'not verified yet'} — optimization is available
             </div>
             <p className="mt-1 text-amber-900/90 leading-relaxed">
-              In VeriFlow&apos;s methodology, performance optimization only runs on functionally verified programs so algorithmic rewrites never mask failing tests. Fix the program in Step 6 (Repair) or verify it in Step 5 first; once repaired to <span className="font-mono font-semibold">VERIFIED</span>, it flows directly here.
+              You can run the optimizer now, including after either repair iteration. Any rewritten candidate must pass differential checks and the locked backend suite before it can replace the current code.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -401,9 +397,9 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
             <CodeEditor
               value={codeDraft}
               onChange={setCodeDraft}
-              onRun={() => baselineVerified && !isRunning && handleTriggerRun()}
+              onRun={() => !isRunning && handleTriggerRun()}
               filename={selectedFile?.path || selectedFile?.name || 'solution.py'}
-              placeholder="# Verified Python source appears here."
+              placeholder="# Python source to analyze and optimize."
               minHeight={320}
             />
 
@@ -471,12 +467,12 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
               <div className="text-sm font-semibold text-slate-800">
                 {baselineVerified
                   ? 'Ready to analyze & optimize verified Python code'
-                  : 'Waiting for a VERIFIED program baseline'}
+                  : 'Ready to analyze & optimize the current Python code'}
               </div>
               <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-500">
                 {baselineVerified
-                  ? 'Click "Run Verified Optimizer" to execute neural-guided AST pass scheduling, randomized differential verification, empirical Big-O growth fitting, and locked pytest re-verification.'
-                  : 'Complete verification (Step 5) or repair failing tests (Step 6) first. Repaired programs automatically enter this optimizer when applied.'}
+                  ? 'Click "Run Optimizer" to execute AST pass scheduling, randomized differential verification, empirical Big-O growth fitting, and locked pytest re-verification.'
+                  : 'Click "Run Optimizer" to analyze the current code. A candidate only becomes active when differential checks and locked backend verification pass.'}
               </p>
             </div>
           )}
