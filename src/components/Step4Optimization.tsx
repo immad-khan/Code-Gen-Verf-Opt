@@ -144,11 +144,8 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   const rawFile = result.generatedCode.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path)) || result.generatedCode[selectedFileIndex];
   const iterationOneFiles = iterations.find(it => it.iterationNumber === 1)?.repairedFiles || [];
   const iterationOneFile = iterationOneFiles.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path));
-  const iterationTwoFiles = iterations.find(it => it.iterationNumber === 2)?.repairedFiles || [];
-  const iterationTwoFile = iterationTwoFiles.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path));
   const rawCode = rawFile?.content || '';
   const iterationOneCode = iterationOneFile?.content || '';
-  const iterationTwoCode = iterationTwoFile?.content || (activeTab === 2 ? nowCode : '');
   const diffResult = computeLineDiff(beforeCode, nowCode);
   const isFileModified = diffResult.isModified;
 
