@@ -14,6 +14,8 @@ public class CompareRepairRequest
 
     [JsonPropertyName("originalPrompt")]
     public string OriginalPrompt { get; set; } = "";
+    public string? ConfirmedInterface { get; set; }
+    public InterfaceDefinition? Interface { get; set; }
 
     [JsonPropertyName("apiSettings")]
     public ApiSettings ApiSettings { get; set; } = new();

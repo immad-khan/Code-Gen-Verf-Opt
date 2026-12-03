@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Backend.Models;
 using Backend.Services.Repair;
 using Backend.Services.Taxonomy;
+using Backend.Services.Verification;
 
 namespace Backend.Services;
 
@@ -14,6 +15,8 @@ public class OptimizationService
     private readonly ITaxonomyProvider _taxonomyProvider;
     private readonly IConfiguration _configuration;
     private readonly RepairPromptBuilder _promptBuilder;
+    private readonly IIndependentChecksService? _independentChecks;
+    private readonly WebStrictGatesService? _strictGates;
     private readonly RepairResponseParser _responseParser = new();
     private readonly ILogger<OptimizationService> _logger;
 
@@ -53,14 +56,26 @@ public class OptimizationService
         AiService aiService,
         ITaxonomyProvider taxonomyProvider,
         IConfiguration configuration,
-        ILogger<OptimizationService> logger)
+        ILogger<OptimizationService> logger,
+        IIndependentChecksService? independentChecks = null,
+        WebStrictGatesService? strictGates = null)
     {
         _verificationService = verificationService;
+        _independentChecks = independentChecks;
+        _strictGates = strictGates;
         _aiService = aiService;
         _taxonomyProvider = taxonomyProvider;
         _configuration = configuration;
         _promptBuilder = new RepairPromptBuilder(taxonomyProvider);
         _logger = logger;
+    }
+
+    private async Task<VerificationResponse> VerifyForRepairAsync(List<GeneratedCodeFile> files, string? prompt, InterfaceDefinition? iface, bool improved)
+    {
+        var result = await _verificationService.VerifyAsync(files);
+        if (improved)
+            await WebVerificationChecks.CompleteAsync(result, files, prompt, iface, _independentChecks, _strictGates);
+        return result;
     }
 
     /// <summary>
@@ -72,7 +87,10 @@ public class OptimizationService
     {
         var totalSw = Stopwatch.StartNew();
         var response = new OptimizationResponse();
-        var maxIterations = Math.Clamp(request.MaxIterations, 1, 2);
+        var startIteration = request.RepairMode == "improved" ? Math.Clamp(request.StartIteration, 1, 2) : 1;
+        var maxIterations = Math.Clamp(request.MaxIterations, 1, 3 - startIteration);
+        bool? Outcome(VerificationResponse? result) => request.RepairMode == "improved"
+            ? ImprovedRepairOutcome(result) : TestOutcome(result);
 
         // Step 1: Initial Verification & Diagnosis
         var currentFiles = request.Files.Select(f => new GeneratedCodeFile
@@ -85,24 +103,26 @@ public class OptimizationService
             Content = f.Content
         }).ToList();
 
-        var initialVerification = request.VerificationResult ?? await _verificationService.VerifyAsync(currentFiles);
+        var initialVerification = request.VerificationResult ?? await VerifyForRepairAsync(currentFiles, request.OriginalPrompt, request.Interface, request.RepairMode == "improved");
         var initialDiagnosis = ClassifyVerification(initialVerification, currentFiles);
         response.InitialDiagnosis = initialDiagnosis;
 
         var currentDiagnosis = initialDiagnosis;
         var previousVerification = initialVerification;
         var episodicHistory = new List<string>();
+        if (startIteration > 1)
+            episodicHistory.Add("This is a continuation from the previous repair. The current code and verification results below are freshly checked; address every remaining reported failure.");
 
         // Repair is also needed when locked tests pass but the separate verification
         // score is incomplete. Unit-test passing rate and verification score are
         // intentionally different metrics; a 100% pytest rate must not hide
         // non-unit SKIP/ERROR/FAIL gates.
-        if (TestOutcome(initialVerification) != false)
+        if (Outcome(initialVerification) != false)
         {
             _logger.LogInformation("No confirmed initial program failure; skipping repair.");
             response.RepairSkipped = true;
             response.FinalDiagnosis = initialDiagnosis;
-            response.Summary = BuildSummary(initialDiagnosis, initialDiagnosis, 0, new List<OptimizationIteration>(), initialVerification, initialVerification);
+            response.Summary = BuildSummary(initialDiagnosis, initialDiagnosis, 0, new List<OptimizationIteration>(), initialVerification, initialVerification, request.RepairMode == "improved");
             response.TotalDurationMs = totalSw.ElapsedMilliseconds;
             response.RunResult = BuildRunResult(request.OriginalPrompt, request.ApiSettings.Model, initialVerification, response, response.TotalDurationMs);
             response.RunResult.RepairMode = request.RepairMode;
@@ -113,7 +133,7 @@ public class OptimizationService
         for (int iter = 1; iter <= maxIterations; iter++)
         {
             // If all bugs resolved in previous iteration, break early (Round 2 skipped if Round 1 passed)
-            if (iter > 1 && TestOutcome(previousVerification) != false)
+            if (iter > 1 && Outcome(previousVerification) != false)
             {
                 _logger.LogInformation("No confirmed program failure in round {PrevRound}; stopping.", iter - 1);
                 break;
@@ -122,7 +142,7 @@ public class OptimizationService
             var iterSw = Stopwatch.StartNew();
             var iterationData = new OptimizationIteration
             {
-                IterationNumber = iter,
+                IterationNumber = startIteration + iter - 1,
                 Diagnosis = currentDiagnosis
             };
 
@@ -138,11 +158,12 @@ public class OptimizationService
                 currentFiles,
                 currentDiagnosis,
                 previousVerification,
-                iter,
-                maxIterations,
+                startIteration + iter - 1,
+                startIteration + maxIterations - 1,
                 historyForPrompt,
                 request.RepairMode,
-                request.ImprovedSources
+                request.ImprovedSources,
+                request.ConfirmedInterface
             );
             iterationData.CritiquePrompt = critiquePrompt;
 
@@ -180,7 +201,10 @@ public class OptimizationService
             iterationData.LlmCritiqueResponse = rawLlmResponse;
             currentFiles = repairedFiles;
 
-            iterationData.RepairedFiles = currentFiles.Select(f => new GeneratedCodeFile
+            // The locked suite remains server-side and is reattached by hash on later requests.
+            iterationData.RepairedFiles = currentFiles
+                .Where(f => string.IsNullOrWhiteSpace(request.LockedTestHash) || !RepairFiles.IsTestFile(f))
+                .Select(f => new GeneratedCodeFile
             {
                 Name = f.Name,
                 Path = f.Path,
@@ -191,8 +215,8 @@ public class OptimizationService
             }).ToList();
 
             // Re-verify repaired code
-            var reVerification = await _verificationService.VerifyAsync(currentFiles);
-            if (TestOutcome(reVerification) == null)
+            var reVerification = await VerifyForRepairAsync(currentFiles, request.OriginalPrompt, request.Interface, request.RepairMode == "improved");
+            if (request.RepairMode != "improved" && TestOutcome(reVerification) == null)
                 throw new InvalidOperationException("Re-verification was incomplete; no repair outcome can be measured.");
             iterationData.ReVerification = reVerification;
 
@@ -209,7 +233,7 @@ public class OptimizationService
             {
                 var topBug = nextDiagnosis.Bugs.FirstOrDefault();
                 var bugDesc = topBug != null ? $"{topBug.TaxonomyId} ({topBug.Message})" : "unresolved errors";
-                episodicHistory.Add($"Iteration {iter}: Repair attempt still had {nextDiagnosis.TotalBugs} bug(s) remaining, notably {bugDesc}. A more targeted fix strategy is required.");
+                episodicHistory.Add($"Iteration {startIteration + iter - 1}: Repair attempt still had {nextDiagnosis.TotalBugs} bug(s) remaining, notably {bugDesc}. A more targeted fix strategy is required.");
             }
 
             currentDiagnosis = nextDiagnosis;
@@ -224,7 +248,8 @@ public class OptimizationService
             response.Iterations.Count,
             response.Iterations,
             initialVerification,
-            previousVerification
+            previousVerification,
+            request.RepairMode == "improved"
         );
         response.TotalDurationMs = totalSw.ElapsedMilliseconds;
 
@@ -259,6 +284,22 @@ public class OptimizationService
 
         // 1. Initial verification on Round 0 code
         var initialVerification = request.VerificationResult ?? await _verificationService.VerifyAsync(request.Files);
+        // Keep the paper branch's baseline unchanged while adding the same web checks
+        // used by interactive improved repair to an independent copy for that branch.
+        var improvedInitial = new VerificationResponse
+        {
+            Techniques = initialVerification.Techniques.ToList(),
+            TotalPassed = initialVerification.TotalPassed,
+            TotalFailed = initialVerification.TotalFailed,
+            TotalSkipped = initialVerification.TotalSkipped,
+            OverallVerdict = initialVerification.OverallVerdict,
+            TotalDurationMs = initialVerification.TotalDurationMs,
+            Metrics = initialVerification.Metrics,
+            IndependentChecks = initialVerification.IndependentChecks,
+            VerdictDiagnostics = initialVerification.VerdictDiagnostics.ToList()
+        };
+        await WebVerificationChecks.CompleteAsync(improvedInitial, request.Files, request.OriginalPrompt,
+            request.Interface, _independentChecks, _strictGates);
 
         // 2. Clone initial files for both branches
         var douFiles = request.Files.Select(f => new GeneratedCodeFile
@@ -286,6 +327,8 @@ public class OptimizationService
         {
             Files = douFiles,
             OriginalPrompt = request.OriginalPrompt,
+            ConfirmedInterface = request.ConfirmedInterface,
+            Interface = request.Interface,
             ApiSettings = request.ApiSettings,
             VerificationResult = initialVerification,
             MaxIterations = request.MaxIterations,
@@ -297,8 +340,10 @@ public class OptimizationService
         {
             Files = improvedFiles,
             OriginalPrompt = request.OriginalPrompt,
+            ConfirmedInterface = request.ConfirmedInterface,
+            Interface = request.Interface,
             ApiSettings = request.ApiSettings,
-            VerificationResult = initialVerification,
+            VerificationResult = improvedInitial,
             MaxIterations = request.MaxIterations,
             RepairMode = "improved",
             LockedTestHash = request.LockedTestHash,
@@ -691,7 +736,8 @@ public class OptimizationService
         int maxIterations,
         List<string> episodicHistory,
         string mode,
-        ImprovedRepairSources? improvedSources = null)
+        ImprovedRepairSources? improvedSources = null,
+        string? confirmedInterface = null)
     {
         if (mode == "improved")
         {
@@ -706,7 +752,8 @@ public class OptimizationService
                 iteration,
                 maxIterations,
                 episodicHistory,
-                improvedSources
+                improvedSources,
+                confirmedInterface
             );
         }
 
@@ -841,6 +888,18 @@ public class OptimizationService
     /// <summary>
     /// Builds the summary metrics comparing initial diagnosis vs final diagnosis across iterations.
     /// </summary>
+    // In improved mode, retry on any observed failure, including non-pytest checks.
+    // Missing tools or unrun checks alone are unknown, not program failures or passes.
+    internal static bool? ImprovedRepairOutcome(VerificationResponse? result)
+    {
+        if (result == null) return null;
+        if (result.Techniques.Any(t => string.Equals(t.Status, "FAIL", StringComparison.OrdinalIgnoreCase)) ||
+            result.Metrics.FailedTests > 0 || result.Metrics.ErrorTests > 0 ||
+            result.IndependentChecks?.PromptExamples is { Executed: true, FailedExamples: > 0 })
+            return false;
+        return string.Equals(result.OverallVerdict, "VERIFIED", StringComparison.OrdinalIgnoreCase) ? true : null;
+    }
+
     internal static bool? TestOutcome(VerificationResponse? result)
     {
         var tests = result?.Techniques.FirstOrDefault(t => t.Id == 3);
@@ -887,7 +946,8 @@ public class OptimizationService
         int iterationsPerformed,
         List<OptimizationIteration> iterations,
         VerificationResponse initialVerification,
-        VerificationResponse? finalVerification)
+        VerificationResponse? finalVerification,
+        bool improved = false)
     {
         var summary = new OptimizationSummary
         {
@@ -904,8 +964,8 @@ public class OptimizationService
         // A single eligible program contributes either zero or one repair, never partial credit.
         // The product's other checks remain advisory to this metric. Unknown pytest
         // outcomes (e.g. no suite, tool unavailable) have no measurable rate.
-        var initialPassed = TestOutcome(initialVerification);
-        var finalPassed = TestOutcome(finalVerification);
+        var initialPassed = improved ? ImprovedRepairOutcome(initialVerification) : TestOutcome(initialVerification);
+        var finalPassed = improved ? ImprovedRepairOutcome(finalVerification) : TestOutcome(finalVerification);
         summary.RepairSuccessRate = initialPassed == false && finalPassed.HasValue
             ? (finalPassed.Value ? 100.0 : 0.0) : null;
 

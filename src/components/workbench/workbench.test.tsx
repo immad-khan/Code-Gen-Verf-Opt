@@ -301,11 +301,24 @@ describe('GenerateStageView', () => {
 });
 
 describe('CodeFileViewer', () => {
+<<<<<<< HEAD
   it('does not render agent logs or a sandbox tab', () => {
     const out = html(<CodeFileViewer files={[file]} agentLogs={[]} />);
     expect(out).toContain('File Tree');
     expect(out).not.toContain('Agent Logs');
+=======
+  it('shows the file tree and source without sandbox or agent-log tabs', () => {
+    const out = html(<CodeFileViewer files={[file]} agentLogs={[
+      { agentName: 'Example agent', role: 'generator', status: 'completed', message: 'Log message', timestamp: '12:00' },
+    ]} />);
+    expect(out).toContain('File Tree');
+    expect(out).toContain('Source');
+>>>>>>> pr-10
     expect(out).not.toMatch(/Sandbox/i);
+    // The optional prop remains compatible with older callers, but the viewer
+    // intentionally does not render agent logs, even when logs are supplied.
+    expect(out).not.toContain('Agent Logs');
+    expect(out).not.toContain('Example agent');
     expect(html(<CodeFileViewer files={[file]} />)).not.toContain('Agent Logs');
   });
 });

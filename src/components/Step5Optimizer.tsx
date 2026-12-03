@@ -47,6 +47,7 @@ interface Step5OptimizerProps {
   onGoToVerification: () => void;
   onGoToRepair: () => void;
   onExport: () => void;
+  onViewResults?: () => void;
 }
 
 function isEditablePythonCandidate(file: GeneratedCodeFile): boolean {
@@ -75,6 +76,7 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
   onGoToVerification,
   onGoToRepair,
   onExport,
+  onViewResults,
 }) => {
   const sourceFiles = preOptimizationFiles && preOptimizationFiles.length > 0 ? preOptimizationFiles : files;
   const candidateFiles = useMemo(() => {
@@ -189,6 +191,7 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
               <RotateCcw className="w-3.5 h-3.5" /> Revert to Pre-Optimized Code
             </button>
           )}
+          {onViewResults && <button type="button" onClick={onViewResults} className="btn-primary px-4 py-2 text-xs font-semibold cursor-pointer">View results comparison →</button>}
           <button
             onClick={onExport}
             className="btn-ghost px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
@@ -325,10 +328,10 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="font-bold text-sm">
-              Baseline is {backendVerification?.overallVerdict || 'not verified yet'} — optimization is available
+              Baseline is {backendVerification?.overallVerdict || 'not verified yet'} — repair correctness before optimizing
             </div>
             <p className="mt-1 text-amber-900/90 leading-relaxed">
-              You can run the optimizer now, including after either repair iteration. Any rewritten candidate must pass differential checks and the locked backend suite before it can replace the current code.
+              The optimizer rechecks the current code first and will skip rewrites until the baseline is verified. Use Verify or Repair to resolve the reported issues.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">

@@ -10,6 +10,9 @@ import { findPrimaryPythonFile, hasVerifiedPerformanceImprovement, isEligibleFor
 import { runBackendOptimization, runCompareOptimization } from './services/optimizationService';
 import { fetchPipelineHistory, fetchPipelineSnapshot, savePipelineSnapshot, type PersistedPipelineState } from './services/pipelinePersistenceService';
 import { appendRepairIteration } from './lib/repairIterations';
+import { emptyResultStages, recordVerification, sameFiles, type ResultStages } from './lib/resultStages';
+import { Step6Results } from './components/Step6Results';
+import { downloadSessionReport } from './lib/sessionReport';
 import { Header } from './components/Header';
 import { PipelineNav } from './components/PipelineNav';
 import { Step1Input } from './components/Step1Input';
@@ -350,9 +353,14 @@ export function App() {
       setResultData(state.resultData);
       setHasGeneratedResult(state.hasGeneratedResult);
       setBackendVerification(state.backendVerification);
+      setResultStages(state.resultStages ?? emptyResultStages());
+      setPreOptimizationFiles(state.preOptimizationFiles ?? null);
+      setPreOptimizationVerification(state.preOptimizationVerification ?? null);
+      setAutomaticOptimizer(state.automaticOptimizer ?? { status: 'idle', message: '', log: [] });
       setOptimizationResult(state.optimizationResult);
       setRepairBaseFiles(state.repairBaseFiles ?? null);
       setCompareResult(state.compareResult);
+<<<<<<< HEAD
       setGenerationSettings(restoreGenerationSettings(state.generationSettings, apiSettings));
       setAutomaticOptimizer(restoredOptimizerState(state.automaticOptimizer));
       setPreOptimizationFiles(state.preOptimizationFiles ?? null);
@@ -364,6 +372,12 @@ export function App() {
       setVerificationError(state.verificationError ?? null);
       setRepairError(state.repairError ?? null);
       setCurrentStep(state.currentStep ?? 1);
+=======
+      setReportRepairResult(state.reportRepairResult ?? state.optimizationResult ?? null);
+      setReportCompareResult(state.reportCompareResult ?? state.compareResult ?? null);
+      setGenerationSettings(state.generationSettings);
+      setCurrentStep(state.currentStep);
+>>>>>>> pr-10
       setActiveView('pipeline');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -392,8 +406,14 @@ export function App() {
     setCurrentUser(updatedUser);
   };
 
+<<<<<<< HEAD
   const [resultData, setResultData] = useState<AIResultData>(activeDraft?.state.resultData ?? createInitialResultData());
   const [hasGeneratedResult, setHasGeneratedResult] = useState(activeDraft?.state.hasGeneratedResult ?? false);
+=======
+  const [resultData, setResultData] = useState<AIResultData>(createInitialResultData());
+  const [resultStages, setResultStages] = useState<ResultStages>(emptyResultStages);
+  const [hasGeneratedResult, setHasGeneratedResult] = useState(false);
+>>>>>>> pr-10
   const [apiSettings, setApiSettings] = useState<ApiSettings>(loadSettings);
   const [backendVerification, setBackendVerification] = useState<VerificationResponse | null>(activeDraft?.state.backendVerification ?? null);
   const [verificationError, setVerificationError] = useState<string | null>(activeDraft?.state.verificationError ?? null);
@@ -402,10 +422,19 @@ export function App() {
   const [preOptimizationFiles, setPreOptimizationFiles] = useState<GeneratedCodeFile[] | null>(activeDraft?.state.preOptimizationFiles ?? null);
   const [preOptimizationVerification, setPreOptimizationVerification] = useState<VerificationResponse | null>(activeDraft?.state.preOptimizationVerification ?? null);
   const optimizerAbortRef = useRef<AbortController | null>(null);
+<<<<<<< HEAD
   const [optimizationResult, setOptimizationResult] = useState<OptimizationResponse | null>(activeDraft?.state.optimizationResult ?? null);
   const [repairBaseFiles, setRepairBaseFiles] = useState<GeneratedCodeFile[] | null>(activeDraft?.state.repairBaseFiles ?? null);
   const [compareResult, setCompareResult] = useState<CompareRepairResponse | null>(activeDraft?.state.compareResult ?? null);
   const [repairError, setRepairError] = useState<string | null>(activeDraft?.state.repairError ?? null);
+=======
+  const [optimizationResult, setOptimizationResult] = useState<OptimizationResponse | null>(null);
+  const [compareResult, setCompareResult] = useState<CompareRepairResponse | null>(null);
+  // Applying a repair clears the interactive controls, but not the export history.
+  const [reportRepairResult, setReportRepairResult] = useState<OptimizationResponse | null>(null);
+  const [reportCompareResult, setReportCompareResult] = useState<CompareRepairResponse | null>(null);
+  const [repairError, setRepairError] = useState<string | null>(null);
+>>>>>>> pr-10
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [confirmedInterface, setConfirmedInterface] = useState<InterfaceDefinition | null>(activeDraft?.state.confirmedInterface ?? null);
   const [lockedTestSuite, setLockedTestSuite] = useState<LockedTestSuite | null>(activeDraft?.state.lockedTestSuite ?? null);
@@ -519,7 +548,26 @@ export function App() {
     }
     if (activeView === 'history') return;
     snapshotTimerRef.current = window.setTimeout(() => {
+<<<<<<< HEAD
       void persistPipelineSnapshot(state).then(id => {
+=======
+      const state: PersistedPipelineState = {
+        prompt,
+        confirmedInterface,
+        lockedTestSuite,
+        benchmarkInfo,
+        resultData,
+        hasGeneratedResult,
+        backendVerification,
+        optimizationResult,
+        compareResult,
+        generationSettings,
+        currentStep,
+        resultStages, preOptimizationFiles, preOptimizationVerification, automaticOptimizer,
+        reportRepairResult, reportCompareResult,
+      };
+      void savePipelineSnapshot(pipelineIdRef.current, state).then(id => {
+>>>>>>> pr-10
         pipelineIdRef.current = id;
         try {
           localStorage.setItem(ACTIVE_PIPELINE_KEY, JSON.stringify({ id, activeView, state } satisfies ActivePipelineDraft));
@@ -531,9 +579,14 @@ export function App() {
       if (snapshotTimerRef.current != null) window.clearTimeout(snapshotTimerRef.current);
     };
   }, [prompt, confirmedInterface, lockedTestSuite, benchmarkInfo, resultData, hasGeneratedResult,
+<<<<<<< HEAD
     backendVerification, optimizationResult, repairBaseFiles, compareResult, generationSettings, currentStep,
     automaticOptimizer, preOptimizationFiles, preOptimizationVerification, allLogs, currentLog,
     errorMessage, rawErrorResponse, verificationError, repairError, activeView]);
+=======
+    backendVerification, optimizationResult, compareResult, generationSettings, currentStep, resultStages,
+    preOptimizationFiles, preOptimizationVerification, automaticOptimizer, reportRepairResult, reportCompareResult]);
+>>>>>>> pr-10
 
   // In-flight results belong to one input, test lock, and code snapshot.
   const runVersion = useRef(0);
@@ -542,6 +595,7 @@ export function App() {
     optimizerAbortRef.current?.abort();
     optimizerAbortRef.current = null;
     setResultData(createInitialResultData());
+    setResultStages(emptyResultStages());
     setHasGeneratedResult(false);
     setBackendVerification(null);
     setPreOptimizationFiles(null);
@@ -549,6 +603,8 @@ export function App() {
     setOptimizationResult(null);
     setRepairBaseFiles(null);
     setCompareResult(null);
+    setReportRepairResult(null);
+    setReportCompareResult(null);
     setRepairError(null);
     setVerificationError(null);
     setIsProcessing(false);
@@ -580,6 +636,7 @@ export function App() {
     );
     if (version !== runVersion.current) return baseline;
     setBackendVerification(baseline);
+    setResultStages(prev => recordVerification(prev, files, baseline));
 
     if (!isEligibleForAutomaticOptimization(baseline.overallVerdict) && !options?.allowUnverifiedBaseline) {
       setAutomaticOptimizer({
@@ -698,6 +755,7 @@ export function App() {
       return baseline;
     }
 
+    setResultStages(prev => ({ ...prev, optimized: { files: candidateFiles, verification: candidateVerification, note: 'Applied after locked re-verification.' } }));
     setPreOptimizationFiles(files);
     setPreOptimizationVerification(baseline);
     setResultData(previous => refreshResultFiles(previous, candidateFiles));
@@ -799,6 +857,7 @@ export function App() {
 
       setGenerationSettings(apiSettings);
       setResultData(enriched);
+      setResultStages({ ...emptyResultStages(), original: { files: codeFiles, verification: null } });
       setHasGeneratedResult(true);
 
       // Record to history
@@ -874,11 +933,21 @@ export function App() {
     continuation?: { iteration: 2; files: GeneratedCodeFile[] }
   ) => {
     if (!resultData?.generatedCode || resultData.generatedCode.length === 0) return;
-    const version = runVersion.current;
+    const version = ++runVersion.current;
+    optimizerAbortRef.current?.abort();
+    optimizerAbortRef.current = null;
+    setIsVerifying(false);
     setRepairError(null);
     if (!continuation) {
+<<<<<<< HEAD
       setRepairBaseFiles(resultData.generatedCode);
       setOptimizationResult(null);
+=======
+      setOptimizationResult(null);
+      setReportRepairResult(null);
+      setReportCompareResult(null);
+      setResultStages(prev => ({ ...prev, repaired: null, optimized: null }));
+>>>>>>> pr-10
     }
     setCompareResult(null);
     setIsOptimizing(true);
@@ -887,6 +956,8 @@ export function App() {
         const compRes = await runCompareOptimization({
           files: resultData.generatedCode,
           originalPrompt: prompt,
+          confirmedInterface: confirmedInterface ? `${confirmedInterface.signature}\n${confirmedInterface.docstring}` : undefined,
+          interface: confirmedInterface ?? undefined,
           apiSettings: generationSettings || apiSettings,
           maxIterations: 2,
           lockedTestHash: lockedTestSuite?.hash,
@@ -895,21 +966,32 @@ export function App() {
         if (version !== runVersion.current) return;
         setCompareResult(compRes);
         setOptimizationResult(compRes.improvedResult);
+        setReportCompareResult(compRes);
+        setReportRepairResult(compRes.improvedResult);
+        const latest = compRes.improvedResult.iterations.at(-1);
+        if (latest?.repairedFiles?.length) setResultStages(prev => ({ ...prev, repaired: { files: latest.repairedFiles, verification: latest.reVerification ?? null, note: 'Improved repair candidate; apply it to use it in the optimizer.' } }));
       } else {
         setCompareResult(null);
         const res = await runBackendOptimization({
           files: continuation?.files || resultData.generatedCode,
           originalPrompt: prompt,
+          confirmedInterface: confirmedInterface ? `${confirmedInterface.signature}\n${confirmedInterface.docstring}` : undefined,
+          interface: confirmedInterface ?? undefined,
           apiSettings: generationSettings || apiSettings,
-          maxIterations: 1,
+          maxIterations: continuation ? 1 : 2,
+          startIteration: continuation?.iteration ?? 1,
           lockedTestHash: lockedTestSuite?.hash,
           mode,
           improvedSources: sources,
         });
         if (version !== runVersion.current) return;
-        setOptimizationResult(continuation && optimizationResult
+        const combined = continuation && optimizationResult
           ? appendRepairIteration(optimizationResult, res)
-          : res);
+          : res;
+        setOptimizationResult(combined);
+        setReportRepairResult(combined);
+        const latest = res.iterations.at(-1);
+        if (latest?.repairedFiles?.length) setResultStages(prev => ({ ...prev, repaired: { files: latest.repairedFiles, verification: latest.reVerification ?? null, note: 'Latest repair candidate; apply it to use it in the optimizer.' }, optimized: null }));
       }
     } catch (err) {
       if (version !== runVersion.current) return;
@@ -921,6 +1003,17 @@ export function App() {
 
   const handleApplyRepairedCode = (repairedFiles: GeneratedCodeFile[]) => {
     const version = ++runVersion.current;
+<<<<<<< HEAD
+=======
+    const repairIterations = [
+      ...(compareResult?.improvedResult?.iterations ?? []),
+      ...(compareResult?.douResult?.iterations ?? []),
+      ...(optimizationResult?.iterations ?? []),
+    ];
+    const matchingIteration = repairIterations.find(it => sameFiles(it.repairedFiles ?? [], repairedFiles));
+    const latestRepairVerdict = matchingIteration?.reVerification?.overallVerdict;
+    setResultStages(prev => ({ ...prev, repaired: { files: repairedFiles, verification: matchingIteration?.reVerification ?? null, note: 'Applied repair.' }, optimized: null }));
+>>>>>>> pr-10
     setResultData(prev => refreshResultFiles(prev, repairedFiles));
     setPreOptimizationFiles(null);
     setPreOptimizationVerification(null);
@@ -962,6 +1055,11 @@ export function App() {
     const updatedFiles = replaceOptimizedFile(baseFiles, targetFile, code);
     const updatedTarget = { ...targetFile, content: code };
     const version = ++runVersion.current;
+    setResultStages(prev => ({ ...prev, optimized: null }));
+    setPreOptimizationFiles(null);
+    setPreOptimizationVerification(null);
+    setResultData(prev => refreshResultFiles(prev, updatedFiles));
+    setBackendVerification(null);
     setIsVerifying(true);
     setVerificationError(null);
     try {
@@ -998,6 +1096,7 @@ export function App() {
     if (restoredVerification) setBackendVerification(restoredVerification);
     setPreOptimizationFiles(null);
     setPreOptimizationVerification(null);
+    setResultStages(prev => ({ ...prev, optimized: null }));
     setAutomaticOptimizer(prev => ({
       ...prev,
       status: 'unchanged',
@@ -1009,10 +1108,17 @@ export function App() {
     setResultData(prev => ({ ...prev, findings: updatedFindings }));
   };
 
+<<<<<<< HEAD
   const previouslyUnlockedStep = optimizationResult || compareResult
     ? 6
     : automaticOptimizer.result || backendVerification
     ? 7
+=======
+  const maxUnlockedStep: PipelineStep = optimizationResult
+    ? 8
+    : backendVerification
+    ? 8
+>>>>>>> pr-10
     : hasGeneratedResult
     ? 5
     : lockedTestSuite?.isLocked
@@ -1273,8 +1379,19 @@ export function App() {
             onGoToVerification={() => setCurrentStep(5)}
             onGoToRepair={() => setCurrentStep(6)}
             onExport={() => setIsExportModalOpen(true)}
+            onViewResults={() => setCurrentStep(8)}
           />
         )}
+        {currentStep === 8 && <Step6Results
+          stages={resultStages}
+          optimizerMessage={automaticOptimizer.message}
+          onBack={() => setCurrentStep(7)}
+          onExportReport={() => downloadSessionReport({
+            prompt, confirmedInterface, lockedTestSuite, benchmarkInfo, resultData,
+            stages: resultStages, repair: reportRepairResult, compare: reportCompareResult,
+            optimizer: automaticOptimizer, verificationError, repairError,
+          })}
+        />}
       </main>
       )}
 

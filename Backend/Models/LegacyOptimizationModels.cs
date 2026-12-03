@@ -14,9 +14,12 @@ public class OptimizationRequest
 {
     public List<GeneratedCodeFile> Files { get; set; } = new();
     public string OriginalPrompt { get; set; } = "";
+    public string? ConfirmedInterface { get; set; }
+    public InterfaceDefinition? Interface { get; set; }
     public ApiSettings ApiSettings { get; set; } = new();
     public VerificationResponse? VerificationResult { get; set; }
     public int MaxIterations { get; set; } = 2;
+    public int StartIteration { get; set; } = 1;
     public string RepairMode { get; set; } = "dou";
     public bool EnableEpisodicMemory { get; set; } = false;
     public string? LockedTestHash { get; set; }

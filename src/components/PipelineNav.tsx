@@ -1,6 +1,6 @@
 import React from 'react';
 import { PipelineStep } from '../types';
-import { Check, PenLine, FileText, Lock, Code2, ShieldCheck, Sparkles, Zap } from 'lucide-react';
+import { Check, PenLine, FileText, Lock, Code2, ShieldCheck, Sparkles, Zap, BarChart3 } from 'lucide-react';
 
 interface PipelineNavProps {
   currentStep: PipelineStep;
@@ -13,7 +13,7 @@ interface PipelineNavProps {
 export const PipelineNav: React.FC<PipelineNavProps> = ({
   currentStep,
   onSelectStep,
-  maxUnlockedStep = 7,
+  maxUnlockedStep = 8,
   className = "border-b border-[color:var(--color-hairline)] bg-[color:var(--color-surface-1)]",
 }) => {
   const steps = [
@@ -24,6 +24,7 @@ export const PipelineNav: React.FC<PipelineNavProps> = ({
     { number: 5 as PipelineStep, label: 'Verify', shortLabel: 'Verify', desc: 'R0 / R1 / R2 checks', Icon: ShieldCheck },
     { number: 6 as PipelineStep, label: 'Repair', shortLabel: 'Repair', desc: 'Dou / Improved / Compare', Icon: Sparkles },
     { number: 7 as PipelineStep, label: 'Optimize', shortLabel: 'Optimize', desc: 'AST + Neural speedup', Icon: Zap },
+    { number: 8 as PipelineStep, label: 'Results', shortLabel: 'Results', desc: 'Compare code versions', Icon: BarChart3 },
   ];
 
   return (

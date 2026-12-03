@@ -66,7 +66,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const options = [
-    { onClick: handleDownloadJson, Icon: FileJson, iconClass: 'text-amber-400', title: 'Full session (JSON)', desc: 'Raw AI generation payload + C# execution check output' },
+    { onClick: handleDownloadJson, Icon: FileJson, iconClass: 'text-amber-400', title: 'Verification snapshot (JSON)', desc: 'Current code and verification; use Results for the full session report' },
     { onClick: () => window.print(), Icon: Printer, iconClass: 'text-emerald-400', title: 'Print / Save PDF', desc: 'Browser print dialog for verification records' },
   ];
 
