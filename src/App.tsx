@@ -417,7 +417,7 @@ export function App() {
   const verifyAndAutomaticallyOptimize = async (
     files: GeneratedCodeFile[],
     version: number,
-    options?: { stdin?: string; hints?: string; targetFile?: GeneratedCodeFile },
+    options?: { stdin?: string; hints?: string; targetFile?: GeneratedCodeFile; allowUnverifiedBaseline?: boolean },
   ): Promise<VerificationResponse> => {
     optimizerAbortRef.current?.abort();
     const abortController = new AbortController();
@@ -438,7 +438,7 @@ export function App() {
     if (version !== runVersion.current) return baseline;
     setBackendVerification(baseline);
 
-    if (!isEligibleForAutomaticOptimization(baseline.overallVerdict)) {
+    if (!isEligibleForAutomaticOptimization(baseline.overallVerdict) && !options?.allowUnverifiedBaseline) {
       setAutomaticOptimizer({
         status: 'skipped',
         message: `Automatic optimization skipped because baseline verification is ${baseline.overallVerdict}. Resolve correctness or incomplete checks first; optimization will not mask a failing baseline.`,
@@ -459,7 +459,9 @@ export function App() {
 
     setAutomaticOptimizer({
       status: 'running',
-      message: 'Baseline is verified. Analyzing the Python source in an isolated Pyodide worker…',
+      message: baseline.overallVerdict === 'VERIFIED'
+        ? 'Baseline is verified. Analyzing the Python source in an isolated Pyodide worker…'
+        : `Baseline is ${baseline.overallVerdict}; analyzing anyway. Only a candidate that passes locked verification can be applied.`,
       log: [...logEntries],
     });
     let optimized: PipelineResult;
@@ -485,7 +487,7 @@ export function App() {
       if (version === runVersion.current) {
         setAutomaticOptimizer({
           status: 'unavailable',
-          message: `Optimizer could not complete; original verified code is retained. ${message}`,
+          message: `Optimizer could not complete; original code is retained. ${message}`,
           log: [...logEntries],
         });
       }
@@ -496,7 +498,7 @@ export function App() {
     if (!optimized.ok) {
       setAutomaticOptimizer({
         status: 'unavailable',
-        message: `Optimizer analysis failed; original verified code is retained. ${optimized.error || 'Unknown optimizer error.'}`,
+        message: `Optimizer analysis failed; original code is retained. ${optimized.error || 'Unknown optimizer error.'}`,
         result: optimized,
         log: [...logEntries],
       });
@@ -507,7 +509,7 @@ export function App() {
       setAutomaticOptimizer({
         status: changed ? 'rejected' : 'unchanged',
         message: changed
-          ? 'Optimizer proposed rewrites, but could not establish both safe final verification and a trustworthy per-function speedup. The original verified code is retained.'
+          ? 'Optimizer proposed rewrites, but could not establish both safe final verification and a trustworthy per-function speedup. The original code is retained.'
           : 'Optimizer found no safely verified, benchmark-supported performance improvement; the original code is already at the best supported result for these rules.',
         result: optimized,
         log: [...logEntries],
@@ -535,7 +537,7 @@ export function App() {
       const message = error instanceof Error ? error.message : String(error);
       setAutomaticOptimizer({
         status: 'rejected',
-        message: `Locked-suite re-verification failed; original verified code is retained. ${message}`,
+        message: `Locked-suite re-verification failed; original code is retained. ${message}`,
         result: optimized,
         log: [...logEntries],
       });
@@ -773,11 +775,6 @@ export function App() {
 
   const handleApplyRepairedCode = (repairedFiles: GeneratedCodeFile[]) => {
     const version = ++runVersion.current;
-    const latestRepairVerdict =
-      (compareResult?.improvedResult?.iterations?.at(-1)?.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict ??
-      (compareResult?.douResult?.iterations?.at(-1)?.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict ??
-      (optimizationResult?.iterations?.at(-1)?.reVerification as { overallVerdict?: string } | undefined)?.overallVerdict;
-
     setResultData(prev => refreshResultFiles(prev, repairedFiles));
     setPreOptimizationFiles(null);
     setPreOptimizationVerification(null);
@@ -785,9 +782,10 @@ export function App() {
     setVerificationError(null);
     setOptimizationResult(null);
     setCompareResult(null);
-    // Route verified repairs directly into Step 7 (Performance Optimizer);
-    // unverified drafts route to Step 5 (Verification) to surface remaining failures.
-    setCurrentStep(latestRepairVerdict === 'VERIFIED' ? 7 : 5);
+    // Open Step 7 for either repair snapshot, even while fresh verification runs.
+    // The optimizer remains available for unverified baselines; its candidate
+    // still must pass differential checks and locked-suite verification to apply.
+    setCurrentStep(7);
     setIsVerifying(true);
     void verifyAndAutomaticallyOptimize(repairedFiles, version)
       .catch(verifyErr => {
@@ -827,6 +825,7 @@ export function App() {
         stdin,
         hints,
         targetFile: updatedTarget,
+        allowUnverifiedBaseline: true,
       });
     } catch (verifyErr) {
       if (version !== runVersion.current) return;
