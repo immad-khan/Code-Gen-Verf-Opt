@@ -38,7 +38,7 @@ export const Step1Input: React.FC<Step1InputProps> = ({
   errorMessage,
   rawErrorResponse,
 }) => {
-  const [activeTab, setActiveTab] = useState<'prompt' | 'benchmark'>('prompt');
+  const [activeTab, setActiveTab] = useState<'prompt' | 'benchmark'>(SHOW_BENCHMARK ? 'benchmark' : 'prompt');
   const [isExtractingInterface, setIsExtractingInterface] = useState(false);
   const [interfaceError, setInterfaceError] = useState<string | null>(null);
   const [showRawResponse, setShowRawResponse] = useState(false);
@@ -84,35 +84,17 @@ export const Step1Input: React.FC<Step1InputProps> = ({
       </section>
 
       <div className="max-w-4xl mx-auto px-4 md:px-6 py-8 space-y-6">
-        {/* Source Mode Selector (Prompt vs Benchmark) - shown when SHOW_BENCHMARK is enabled */}
         {SHOW_BENCHMARK && (
-          <div className="flex items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => setActiveTab('prompt')}
-              className={`px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-                activeTab === 'prompt'
-                  ? 'bg-[#7c3aed] text-white shadow-lg ring-2 ring-[#7c3aed]/30'
-                  : 'bg-[color:var(--color-surface-2)] text-[color:var(--color-ink-muted)] hover:bg-[color:var(--color-surface-3)] border border-[color:var(--color-hairline)]'
-              }`}
-            >
-              <PenLine className="w-3.5 h-3.5" />
-              <span>Freeform Prompt / Templates</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('benchmark')}
-              className={`px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-                activeTab === 'benchmark'
-                  ? 'bg-[#7c3aed] text-white shadow-lg ring-2 ring-[#7c3aed]/30'
-                  : 'bg-[color:var(--color-surface-2)] text-[color:var(--color-ink-muted)] hover:bg-[color:var(--color-surface-3)] border border-[color:var(--color-hairline)]'
-              }`}
-            >
-              <Database className="w-3.5 h-3.5" />
-              <span>Benchmark Problem Picker (1,163 problems)</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab(current => current === 'benchmark' ? 'prompt' : 'benchmark')}
+            aria-label={activeTab === 'benchmark' ? 'Open freeform prompt and templates' : 'Return to benchmark problem picker'}
+            aria-pressed={activeTab === 'prompt'}
+            title={activeTab === 'benchmark' ? 'Freeform prompt and templates' : 'Benchmark problem picker'}
+            className="fixed bottom-5 left-5 z-40 grid h-11 w-11 place-items-center rounded-full border border-[#ddd0ff] bg-white text-[#7c3aed] shadow-lg transition hover:scale-105 hover:bg-[#f6f2ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7c3aed] focus-visible:ring-offset-2"
+          >
+            {activeTab === 'benchmark' ? <PenLine className="h-4 w-4" /> : <Database className="h-4 w-4" />}
+          </button>
         )}
 
         {/* Error Banner with Show Raw Response Toggle */}
@@ -225,7 +207,6 @@ export const Step1Input: React.FC<Step1InputProps> = ({
         {SHOW_BENCHMARK && activeTab === 'benchmark' && (
           <BenchmarkPicker
             onSelectProblem={onSelectBenchmarkProblem}
-            onCancel={() => setActiveTab('prompt')}
           />
         )}
       </div>
