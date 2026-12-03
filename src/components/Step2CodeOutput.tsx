@@ -137,16 +137,7 @@ export const Step2CodeOutput = ({
   onBackToPrompt,
   onRegenerate
 }: Step2CodeOutputProps) => {
-  const [runtimeMs, setRuntimeMs] = useState(0);
-
-  useEffect(() => {
-    const startedAt = performance.now();
-    const timer = window.setInterval(() => setRuntimeMs(performance.now() - startedAt), 100);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const stats: { label: string; value: string; warn?: boolean }[] = [
-    { label: 'Runtime', value: `${(runtimeMs / 1000).toFixed(1)}s` },
     { label: 'Files', value: String(result.generatedCode.length) },
   ];
 
@@ -170,7 +161,7 @@ export const Step2CodeOutput = ({
       </div>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {stats.map((s) => (
           <div key={s.label} className="card-quiet p-4">
             <div className="eyebrow mb-1.5">{s.label}</div>
