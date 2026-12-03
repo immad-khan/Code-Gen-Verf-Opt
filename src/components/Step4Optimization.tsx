@@ -76,12 +76,8 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   apiSettings,
   originalPrompt,
 }) => {
-<<<<<<< HEAD
   const repairMode = 'dou' as const;
   const sourceFiles = repairBaseFiles?.length ? repairBaseFiles : result.generatedCode;
-=======
-  const repairMode = 'improved' as const;
->>>>>>> pr-10
   const sources: ImprovedRepairSources = {
     visibleTestDetail: true,
     promptOnly: true,

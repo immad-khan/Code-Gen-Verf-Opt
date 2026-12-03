@@ -18,6 +18,7 @@ interface HistoryPageProps {
   onClearHistory: () => void;
   onDeleteHistoryItem: (id: string) => void;
   onBackToPipeline: () => void;
+  onStartNewPipeline: () => void;
 }
 
 const TEMPLATE_PROMPTS = [
@@ -50,6 +51,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   onClearHistory,
   onDeleteHistoryItem,
   onBackToPipeline,
+  onStartNewPipeline,
 }) => {
   const [search, setSearch] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
@@ -65,11 +67,11 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
       {/* Top Navigation & Breadcrumb */}
       <div className="flex items-center justify-between gap-4">
         <button
-          onClick={onBackToPipeline}
+          onClick={onStartNewPipeline}
           className="inline-flex items-center gap-2 text-xs font-semibold text-[#7c3aed] hover:text-[#6d28d9] bg-white border border-[#ddd0ff] hover:border-[#7c3aed]/50 px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to Pipeline</span>
+          <ArrowRight className="w-4 h-4" />
+          <span>Start New Pipeline</span>
         </button>
 
         {history.length > 0 && (

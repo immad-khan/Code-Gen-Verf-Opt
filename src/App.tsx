@@ -360,7 +360,6 @@ export function App() {
       setOptimizationResult(state.optimizationResult);
       setRepairBaseFiles(state.repairBaseFiles ?? null);
       setCompareResult(state.compareResult);
-<<<<<<< HEAD
       setGenerationSettings(restoreGenerationSettings(state.generationSettings, apiSettings));
       setAutomaticOptimizer(restoredOptimizerState(state.automaticOptimizer));
       setPreOptimizationFiles(state.preOptimizationFiles ?? null);
@@ -372,12 +371,8 @@ export function App() {
       setVerificationError(state.verificationError ?? null);
       setRepairError(state.repairError ?? null);
       setCurrentStep(state.currentStep ?? 1);
-=======
       setReportRepairResult(state.reportRepairResult ?? state.optimizationResult ?? null);
       setReportCompareResult(state.reportCompareResult ?? state.compareResult ?? null);
-      setGenerationSettings(state.generationSettings);
-      setCurrentStep(state.currentStep);
->>>>>>> pr-10
       setActiveView('pipeline');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -406,14 +401,9 @@ export function App() {
     setCurrentUser(updatedUser);
   };
 
-<<<<<<< HEAD
   const [resultData, setResultData] = useState<AIResultData>(activeDraft?.state.resultData ?? createInitialResultData());
+  const [resultStages, setResultStages] = useState<ResultStages>(() => activeDraft?.state.resultStages ?? emptyResultStages());
   const [hasGeneratedResult, setHasGeneratedResult] = useState(activeDraft?.state.hasGeneratedResult ?? false);
-=======
-  const [resultData, setResultData] = useState<AIResultData>(createInitialResultData());
-  const [resultStages, setResultStages] = useState<ResultStages>(emptyResultStages);
-  const [hasGeneratedResult, setHasGeneratedResult] = useState(false);
->>>>>>> pr-10
   const [apiSettings, setApiSettings] = useState<ApiSettings>(loadSettings);
   const [backendVerification, setBackendVerification] = useState<VerificationResponse | null>(activeDraft?.state.backendVerification ?? null);
   const [verificationError, setVerificationError] = useState<string | null>(activeDraft?.state.verificationError ?? null);
@@ -422,19 +412,13 @@ export function App() {
   const [preOptimizationFiles, setPreOptimizationFiles] = useState<GeneratedCodeFile[] | null>(activeDraft?.state.preOptimizationFiles ?? null);
   const [preOptimizationVerification, setPreOptimizationVerification] = useState<VerificationResponse | null>(activeDraft?.state.preOptimizationVerification ?? null);
   const optimizerAbortRef = useRef<AbortController | null>(null);
-<<<<<<< HEAD
   const [optimizationResult, setOptimizationResult] = useState<OptimizationResponse | null>(activeDraft?.state.optimizationResult ?? null);
   const [repairBaseFiles, setRepairBaseFiles] = useState<GeneratedCodeFile[] | null>(activeDraft?.state.repairBaseFiles ?? null);
   const [compareResult, setCompareResult] = useState<CompareRepairResponse | null>(activeDraft?.state.compareResult ?? null);
   const [repairError, setRepairError] = useState<string | null>(activeDraft?.state.repairError ?? null);
-=======
-  const [optimizationResult, setOptimizationResult] = useState<OptimizationResponse | null>(null);
-  const [compareResult, setCompareResult] = useState<CompareRepairResponse | null>(null);
   // Applying a repair clears the interactive controls, but not the export history.
-  const [reportRepairResult, setReportRepairResult] = useState<OptimizationResponse | null>(null);
-  const [reportCompareResult, setReportCompareResult] = useState<CompareRepairResponse | null>(null);
-  const [repairError, setRepairError] = useState<string | null>(null);
->>>>>>> pr-10
+  const [reportRepairResult, setReportRepairResult] = useState<OptimizationResponse | null>(activeDraft?.state.reportRepairResult ?? null);
+  const [reportCompareResult, setReportCompareResult] = useState<CompareRepairResponse | null>(activeDraft?.state.reportCompareResult ?? null);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [confirmedInterface, setConfirmedInterface] = useState<InterfaceDefinition | null>(activeDraft?.state.confirmedInterface ?? null);
   const [lockedTestSuite, setLockedTestSuite] = useState<LockedTestSuite | null>(activeDraft?.state.lockedTestSuite ?? null);
@@ -518,6 +502,9 @@ export function App() {
     optimizationResult,
     repairBaseFiles,
     compareResult,
+    resultStages,
+    reportRepairResult,
+    reportCompareResult,
     generationSettings: generationSettings
       ? { ...generationSettings, apiKey: '', credentials: undefined }
       : null,
@@ -548,26 +535,7 @@ export function App() {
     }
     if (activeView === 'history') return;
     snapshotTimerRef.current = window.setTimeout(() => {
-<<<<<<< HEAD
       void persistPipelineSnapshot(state).then(id => {
-=======
-      const state: PersistedPipelineState = {
-        prompt,
-        confirmedInterface,
-        lockedTestSuite,
-        benchmarkInfo,
-        resultData,
-        hasGeneratedResult,
-        backendVerification,
-        optimizationResult,
-        compareResult,
-        generationSettings,
-        currentStep,
-        resultStages, preOptimizationFiles, preOptimizationVerification, automaticOptimizer,
-        reportRepairResult, reportCompareResult,
-      };
-      void savePipelineSnapshot(pipelineIdRef.current, state).then(id => {
->>>>>>> pr-10
         pipelineIdRef.current = id;
         try {
           localStorage.setItem(ACTIVE_PIPELINE_KEY, JSON.stringify({ id, activeView, state } satisfies ActivePipelineDraft));
@@ -579,14 +547,10 @@ export function App() {
       if (snapshotTimerRef.current != null) window.clearTimeout(snapshotTimerRef.current);
     };
   }, [prompt, confirmedInterface, lockedTestSuite, benchmarkInfo, resultData, hasGeneratedResult,
-<<<<<<< HEAD
-    backendVerification, optimizationResult, repairBaseFiles, compareResult, generationSettings, currentStep,
+    backendVerification, optimizationResult, repairBaseFiles, compareResult, resultStages, reportRepairResult,
+    reportCompareResult, generationSettings, currentStep,
     automaticOptimizer, preOptimizationFiles, preOptimizationVerification, allLogs, currentLog,
     errorMessage, rawErrorResponse, verificationError, repairError, activeView]);
-=======
-    backendVerification, optimizationResult, compareResult, generationSettings, currentStep, resultStages,
-    preOptimizationFiles, preOptimizationVerification, automaticOptimizer, reportRepairResult, reportCompareResult]);
->>>>>>> pr-10
 
   // In-flight results belong to one input, test lock, and code snapshot.
   const runVersion = useRef(0);
@@ -939,15 +903,11 @@ export function App() {
     setIsVerifying(false);
     setRepairError(null);
     if (!continuation) {
-<<<<<<< HEAD
       setRepairBaseFiles(resultData.generatedCode);
-      setOptimizationResult(null);
-=======
       setOptimizationResult(null);
       setReportRepairResult(null);
       setReportCompareResult(null);
       setResultStages(prev => ({ ...prev, repaired: null, optimized: null }));
->>>>>>> pr-10
     }
     setCompareResult(null);
     setIsOptimizing(true);
@@ -1003,17 +963,13 @@ export function App() {
 
   const handleApplyRepairedCode = (repairedFiles: GeneratedCodeFile[]) => {
     const version = ++runVersion.current;
-<<<<<<< HEAD
-=======
     const repairIterations = [
       ...(compareResult?.improvedResult?.iterations ?? []),
       ...(compareResult?.douResult?.iterations ?? []),
       ...(optimizationResult?.iterations ?? []),
     ];
     const matchingIteration = repairIterations.find(it => sameFiles(it.repairedFiles ?? [], repairedFiles));
-    const latestRepairVerdict = matchingIteration?.reVerification?.overallVerdict;
     setResultStages(prev => ({ ...prev, repaired: { files: repairedFiles, verification: matchingIteration?.reVerification ?? null, note: 'Applied repair.' }, optimized: null }));
->>>>>>> pr-10
     setResultData(prev => refreshResultFiles(prev, repairedFiles));
     setPreOptimizationFiles(null);
     setPreOptimizationVerification(null);
@@ -1108,17 +1064,10 @@ export function App() {
     setResultData(prev => ({ ...prev, findings: updatedFindings }));
   };
 
-<<<<<<< HEAD
-  const previouslyUnlockedStep = optimizationResult || compareResult
-    ? 6
-    : automaticOptimizer.result || backendVerification
+  const previouslyUnlockedStep: PipelineStep = resultStages.optimized || currentStep === 8
+    ? 8
+    : optimizationResult || compareResult || automaticOptimizer.result || backendVerification
     ? 7
-=======
-  const maxUnlockedStep: PipelineStep = optimizationResult
-    ? 8
-    : backendVerification
-    ? 8
->>>>>>> pr-10
     : hasGeneratedResult
     ? 5
     : lockedTestSuite?.isLocked
@@ -1169,6 +1118,25 @@ export function App() {
     } else {
       setActiveView('history');
     }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartNewPipeline = () => {
+    if (snapshotTimerRef.current != null) {
+      window.clearTimeout(snapshotTimerRef.current);
+      snapshotTimerRef.current = null;
+    }
+    pipelineIdRef.current = null;
+    try { localStorage.removeItem(ACTIVE_PIPELINE_KEY); } catch {}
+    clearEvidence();
+    setPrompt('');
+    setConfirmedInterface(null);
+    setLockedTestSuite(null);
+    setBenchmarkInfo(null);
+    setCurrentStep(1);
+    setErrorMessage(null);
+    setRawErrorResponse(null);
+    setActiveView('pipeline');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1403,6 +1371,7 @@ export function App() {
           onClearHistory={handleClearHistory}
           onDeleteHistoryItem={handleDeleteHistoryItem}
           onBackToPipeline={() => setActiveView('pipeline')}
+          onStartNewPipeline={handleStartNewPipeline}
         />
       )}
 
