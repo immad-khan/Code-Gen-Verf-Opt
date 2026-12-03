@@ -70,8 +70,11 @@ export function summarizeVerificationScore(
     if (prompt.failedExamples === 0) passed += 1;
   }
 
+  // WebVerificationChecks publishes the same Hypothesis fuzz run as technique 9.
+  // Count that canonical technique once instead of counting its raw result again.
+  const hasHypothesisTechnique = (response.techniques ?? []).some(technique => technique.id === 9);
   const fuzz = independent?.fuzzCheck;
-  if (fuzz?.executed) {
+  if (fuzz?.executed && !hasHypothesisTechnique) {
     evaluated += 1;
     if (
       !fuzz.hasUnexpectedException &&

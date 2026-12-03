@@ -102,3 +102,39 @@ export function downloadSessionReport(input: SessionReportInput): void {
   // Allow the browser to start the download before releasing the Blob URL.
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Opens a print-ready report; the browser's print dialog can save it as a PDF. */
+export function exportSessionReportAsPdf(input: SessionReportInput): void {
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) return;
+
+  const report = escapeHtml(buildSessionReport(input));
+  printWindow.document.open();
+  printWindow.document.write(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>VeriFlow session report</title>
+  <style>
+    @page { margin: 18mm; }
+    body { color: #172033; font: 10pt/1.5 Arial, sans-serif; margin: 0; }
+    h1 { color: #6d28d9; font-size: 20pt; }
+    pre { font: 8pt/1.4 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media screen { body { margin: 24px auto; max-width: 900px; padding: 0 24px; } }
+  </style>
+</head>
+<body><pre>${report}</pre></body>
+</html>`);
+  printWindow.document.close();
+  printWindow.focus();
+  printWindow.setTimeout(() => printWindow.print(), 250);
+}

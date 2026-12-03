@@ -70,11 +70,13 @@ public class OptimizationService
         _logger = logger;
     }
 
-    private async Task<VerificationResponse> VerifyForRepairAsync(List<GeneratedCodeFile> files, string? prompt, InterfaceDefinition? iface, bool improved)
+    private async Task<VerificationResponse> VerifyForRepairAsync(List<GeneratedCodeFile> files, string? prompt, InterfaceDefinition? iface)
     {
         var result = await _verificationService.VerifyAsync(files);
-        if (improved)
-            await WebVerificationChecks.CompleteAsync(result, files, prompt, iface, _independentChecks, _strictGates);
+        // Every repair round must use the same full verification suite. Otherwise the
+        // default repair mode reports only the base checks while improved mode reports
+        // the additional property-based and strict gates, making R0/R1/R2 incomparable.
+        await WebVerificationChecks.CompleteAsync(result, files, prompt, iface, _independentChecks, _strictGates);
         return result;
     }
 
@@ -105,7 +107,7 @@ public class OptimizationService
             Content = f.Content
         }).ToList();
 
-        var initialVerification = request.VerificationResult ?? await VerifyForRepairAsync(currentFiles, request.OriginalPrompt, request.Interface, request.RepairMode == "improved");
+        var initialVerification = request.VerificationResult ?? await VerifyForRepairAsync(currentFiles, request.OriginalPrompt, request.Interface);
         var initialDiagnosis = ClassifyVerification(initialVerification, currentFiles);
         response.InitialDiagnosis = initialDiagnosis;
 
@@ -217,7 +219,7 @@ public class OptimizationService
             }).ToList();
 
             // Re-verify repaired code
-            var reVerification = await VerifyForRepairAsync(currentFiles, request.OriginalPrompt, request.Interface, request.RepairMode == "improved");
+            var reVerification = await VerifyForRepairAsync(currentFiles, request.OriginalPrompt, request.Interface);
             if (request.RepairMode != "improved" && TestOutcome(reVerification) == null)
                 throw new InvalidOperationException("Re-verification was incomplete; no repair outcome can be measured.");
             iterationData.ReVerification = reVerification;

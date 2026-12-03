@@ -1,4 +1,4 @@
-import { ArrowLeft, BarChart3, Download } from 'lucide-react';
+import { ArrowLeft, BarChart3, Download, Printer } from 'lucide-react';
 import type { CodeStageSnapshot, ResultStages } from '../lib/resultStages';
 import { summarizePassingRate, summarizeVerificationScore } from '../lib/verificationSummary';
 import { parsePytestCaseLogs } from '../lib/pytestLog';
@@ -9,6 +9,7 @@ interface Props {
   optimizerMessage?: string;
   onBack: () => void;
   onExportReport?: () => void;
+  onExportPdf?: () => void;
 }
 
 function ResultColumn({ title, subtitle, snapshot, missing }: {
@@ -50,10 +51,10 @@ function ResultColumn({ title, subtitle, snapshot, missing }: {
   );
 }
 
-export function Step6Results({ stages, repairIterations = [], optimizerMessage, onBack, onExportReport }: Props) {
+export function Step6Results({ stages, repairIterations = [], optimizerMessage, onBack, onExportReport, onExportPdf }: Props) {
   return <div className="flex-1 max-w-[1600px] w-full mx-auto px-4 md:px-8 py-6 flex flex-col gap-5 animate-fade-up">
     <div><button onClick={onBack} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 mb-2"><ArrowLeft className="w-3.5 h-3.5" /> Back to optimizer</button><div className="flex items-center gap-2"><BarChart3 className="w-6 h-6 text-violet-600" /><h1 className="text-2xl font-bold text-slate-900">Results comparison</h1></div><p className="text-sm text-slate-500 mt-1">Compare the original code with repair iteration 1 and repair iteration 2. Scores use the verification recorded for each exact version; missing results are never assumed to pass.</p></div>
-    {onExportReport && <div><button type="button" onClick={onExportReport} className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold cursor-pointer"><Download className="w-4 h-4" /> Export full report (.md)</button><p className="text-xs text-slate-500 mt-1">Includes available prompts, code, test details, and repair and optimizer logs. Review before sharing.</p></div>}
+    {(onExportReport || onExportPdf) && <div><div className="flex flex-wrap gap-2">{onExportReport && <button type="button" onClick={onExportReport} className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold cursor-pointer"><Download className="w-4 h-4" /> Export full report (.md)</button>}{onExportPdf && <button type="button" title="Opens the print dialog; choose Save as PDF" onClick={onExportPdf} className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50 cursor-pointer"><Printer className="w-4 h-4" /> Export PDF</button>}</div><p className="text-xs text-slate-500 mt-1">Includes available prompts, code, test details, and repair and optimizer logs. Review before sharing.</p></div>}
     {optimizerMessage && <p className="text-xs rounded-xl bg-slate-50 border border-slate-200 p-3 text-slate-600">Optimizer: {optimizerMessage}</p>}
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
       <ResultColumn title="Generated code" subtitle="Original" snapshot={stages.original} missing="No original code snapshot is available." />

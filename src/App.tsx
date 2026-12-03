@@ -12,7 +12,7 @@ import { fetchPipelineHistory, fetchPipelineSnapshot, savePipelineSnapshot, type
 import { appendRepairIteration } from './lib/repairIterations';
 import { emptyResultStages, recordVerification, sameFiles, type ResultStages } from './lib/resultStages';
 import { Step6Results } from './components/Step6Results';
-import { downloadSessionReport } from './lib/sessionReport';
+import { downloadSessionReport, exportSessionReportAsPdf } from './lib/sessionReport';
 import { Header } from './components/Header';
 import { PipelineNav } from './components/PipelineNav';
 import { Step1Input } from './components/Step1Input';
@@ -1358,6 +1358,11 @@ export function App() {
           optimizerMessage={automaticOptimizer.message}
           onBack={() => setCurrentStep(7)}
           onExportReport={() => downloadSessionReport({
+            prompt, confirmedInterface, lockedTestSuite, benchmarkInfo, resultData,
+            stages: resultStages, repair: reportRepairResult, compare: reportCompareResult,
+            optimizer: automaticOptimizer, verificationError, repairError,
+          })}
+          onExportPdf={() => exportSessionReportAsPdf({
             prompt, confirmedInterface, lockedTestSuite, benchmarkInfo, resultData,
             stages: resultStages, repair: reportRepairResult, compare: reportCompareResult,
             optimizer: automaticOptimizer, verificationError, repairError,
