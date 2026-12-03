@@ -34,6 +34,10 @@ RUN pip3 install --no-cache-dir --break-system-packages -r requirements.txt
 # Copy published .NET application
 COPY --from=build /app/publish .
 
+# Copy benchmark datasets and prepared test suites
+COPY data/humaneval_plus.jsonl data/mbpp_plus.jsonl data/apps_plus_selected.jsonl ./data/
+COPY data/suites-v2/ ./data/suites-v2/
+
 # Render defaults to port 10000; ASP.NET Core will bind to this port
 ENV ASPNETCORE_HTTP_PORTS=10000
 EXPOSE 10000
