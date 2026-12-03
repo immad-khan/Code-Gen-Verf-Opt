@@ -35,6 +35,7 @@ interface Step4OptimizationProps {
   result: AIResultData;
   backendVerification: VerificationResponse | null;
   optimizationResult: OptimizationResponse | null;
+  repairBaseFiles?: GeneratedCodeFile[] | null;
   compareResult?: CompareRepairResponse | null;
   isOptimizing: boolean;
   onRunOptimization: (
@@ -59,6 +60,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   result,
   backendVerification,
   optimizationResult,
+  repairBaseFiles,
   compareResult,
   isOptimizing,
   onRunOptimization,
@@ -75,6 +77,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   originalPrompt,
 }) => {
   const repairMode = 'dou' as const;
+  const sourceFiles = repairBaseFiles?.length ? repairBaseFiles : result.generatedCode;
   const sources: ImprovedRepairSources = {
     visibleTestDetail: false,
     promptOnly: true,
@@ -131,17 +134,17 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
   const isRepairSkipped = Boolean(activeOptResult?.repairSkipped || runResult?.repairSkipped);
   const snapshotRate = (before: number, after: number) => before > 0 ? `${Math.round((Math.max(0, before - after) / before) * 100)}%` : 'N/A';
 
-  const filesToDisplay = activeTab === 0 ? result.generatedCode : (currentIteration?.repairedFiles || result.generatedCode);
+  const filesToDisplay = activeTab === 0 ? sourceFiles : (currentIteration?.repairedFiles || sourceFiles);
   const selectedFile = filesToDisplay[selectedFileIndex] || filesToDisplay[0];
 
   // Code before this iteration is the previous snapshot (raw LLM output for R1).
   const previousIteration = iterations.find(it => it.iterationNumber === activeTab - 1);
-  const beforeFiles = activeTab <= 1 ? result.generatedCode : (previousIteration?.repairedFiles || result.generatedCode);
+  const beforeFiles = activeTab <= 1 ? sourceFiles : (previousIteration?.repairedFiles || sourceFiles);
   const beforeFile = beforeFiles.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path)) || beforeFiles[selectedFileIndex] || null;
 
   const beforeCode = beforeFile?.content || '';
   const nowCode = selectedFile?.content || '';
-  const rawFile = result.generatedCode.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path)) || result.generatedCode[selectedFileIndex];
+  const rawFile = sourceFiles.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path)) || sourceFiles[selectedFileIndex];
   const iterationOneFiles = iterations.find(it => it.iterationNumber === 1)?.repairedFiles || [];
   const iterationOneFile = iterationOneFiles.find(f => (f.name && selectedFile && f.name === selectedFile.name) || (f.path && selectedFile && f.path === selectedFile.path));
   const rawCode = rawFile?.content || '';
@@ -884,7 +887,7 @@ export const Step4Optimization: React.FC<Step4OptimizationProps> = ({
                   </details>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  {result.generatedCode.map((file, index) => (
+                  {sourceFiles.map((file, index) => (
                     <button key={file.path || file.name} type="button" onClick={() => setSelectedFileIndex(index)} className={`rounded border px-3 py-1.5 text-xs font-mono cursor-pointer ${selectedFileIndex === index ? 'border-violet-500 bg-violet-50 text-violet-900' : 'border-[color:var(--color-hairline)] text-[color:var(--color-ink-muted)]'}`}>
                       {file.path || file.name}
                     </button>

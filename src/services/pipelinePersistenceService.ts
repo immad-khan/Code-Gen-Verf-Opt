@@ -22,6 +22,7 @@ export interface PersistedPipelineState {
   hasGeneratedResult: boolean;
   backendVerification: VerificationResponse | null;
   optimizationResult: OptimizationResponse | null;
+  repairBaseFiles?: GeneratedCodeFile[] | null;
   compareResult: CompareRepairResponse | null;
   generationSettings: ApiSettings | null;
   currentStep: PipelineStep;

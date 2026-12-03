@@ -31,6 +31,46 @@ import { clearSession, getSession, type SessionUser } from '../landing_page/src/
 import '../landing_page/src/index.css';
 
 const DEFAULT_PROMPT = '';
+const ACTIVE_PIPELINE_KEY = 'veriflow_active_pipeline_v1';
+type ActiveView = 'pipeline' | 'history' | 'profile';
+
+interface ActivePipelineDraft {
+  id: string | null;
+  activeView: ActiveView;
+  state: PersistedPipelineState;
+}
+
+function readActivePipelineDraft(): ActivePipelineDraft | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_PIPELINE_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw) as ActivePipelineDraft;
+    if (!draft?.state || typeof draft.state.prompt !== 'string' || !draft.state.resultData?.generatedCode) return null;
+    if (!['pipeline', 'history', 'profile'].includes(draft.activeView)) draft.activeView = 'pipeline';
+    return draft;
+  } catch {
+    return null;
+  }
+}
+
+function restoredOptimizerState(saved?: PersistedPipelineState['automaticOptimizer']): AutomaticOptimizerState {
+  if (!saved) return { status: 'idle', message: '', log: [] };
+  if (saved.status === 'running' || saved.status === 'checking') {
+    return {
+      ...saved,
+      status: saved.result ? 'unchanged' : 'idle',
+      message: 'The previous run was interrupted by a page refresh. You can rerun it.',
+    };
+  }
+  return saved;
+}
+
+function restoreGenerationSettings(saved: ApiSettings | null | undefined, configured: ApiSettings): ApiSettings | null {
+  if (!saved) return null;
+  return saved.provider === configured.provider
+    ? { ...saved, apiKey: configured.apiKey, credentials: configured.credentials }
+    : configured;
+}
 
 type AutomaticOptimizerState = OptimizerWorkbenchState;
 
@@ -182,19 +222,19 @@ export function App() {
     setCurrentUser(getSession());
   }, [showLanding]);
 
-  const [currentStep, setCurrentStep] = useState<PipelineStep>(1);
-  const [prompt, setPrompt] = useState<string>(DEFAULT_PROMPT);
+  const [activeDraft] = useState<ActivePipelineDraft | null>(readActivePipelineDraft);
+  const [currentStep, setCurrentStep] = useState<PipelineStep>(activeDraft?.state.currentStep ?? 1);
+  const [prompt, setPrompt] = useState<string>(activeDraft?.state.prompt ?? DEFAULT_PROMPT);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [currentLog, setCurrentLog] = useState<AgentLog | null>(null);
-  const [allLogs, setAllLogs] = useState<AgentLog[]>([]);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [rawErrorResponse, setRawErrorResponse] = useState<string | null>(null);
+  const [currentLog, setCurrentLog] = useState<AgentLog | null>(activeDraft?.state.currentLog ?? null);
+  const [allLogs, setAllLogs] = useState<AgentLog[]>(activeDraft?.state.allLogs ?? activeDraft?.state.resultData.agentLogs ?? []);
+  const [errorMessage, setErrorMessage] = useState<string | null>(activeDraft?.state.errorMessage ?? null);
+  const [rawErrorResponse, setRawErrorResponse] = useState<string | null>(activeDraft?.state.rawErrorResponse ?? null);
 
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  type ActiveView = 'pipeline' | 'history' | 'profile';
-  const [activeView, setActiveView] = useState<ActiveView>('pipeline');
+  const [activeView, setActiveView] = useState<ActiveView>(activeDraft?.activeView ?? 'pipeline');
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>(() => {
     try {
       const raw = localStorage.getItem('veriflow_history');
@@ -203,8 +243,38 @@ export function App() {
       return [];
     }
   });
-  const pipelineIdRef = useRef<string | null>(null);
+  const pipelineIdRef = useRef<string | null>(activeDraft?.id ?? null);
   const snapshotTimerRef = useRef<number | null>(null);
+  const snapshotSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const persistPipelineSnapshot = (state: PersistedPipelineState) => {
+    const request = snapshotSaveQueueRef.current
+      .catch(() => {})
+      .then(() => savePipelineSnapshot(pipelineIdRef.current, state));
+    snapshotSaveQueueRef.current = request.then(() => {}, () => {});
+    return request;
+  };
+
+  const upsertPipelineHistoryItem = (id: string) => {
+    try {
+      const localRaw = localStorage.getItem('veriflow_history');
+      const localItems: HistoryItem[] = localRaw ? JSON.parse(localRaw) : [];
+      localStorage.setItem('veriflow_history', JSON.stringify(localItems.filter(item => item.prompt !== prompt.trim())));
+    } catch {}
+    setHistoryItems(items => {
+      const existing = items.find(item => item.pipelineId === id || item.prompt === prompt.trim());
+      const nextItem: HistoryItem = {
+        id,
+        pipelineId: id,
+        prompt: prompt.trim(),
+        timestamp: existing?.timestamp ?? new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+        provider: generationSettings?.provider ?? existing?.provider,
+        model: generationSettings?.model ?? existing?.model,
+        verdict: `step-${currentStep}`,
+      };
+      return [nextItem, ...items.filter(item => item !== existing && item.pipelineId !== id)].slice(0, 30);
+    });
+  };
 
   useEffect(() => {
     void fetchPipelineHistory().then(items => {
@@ -224,6 +294,38 @@ export function App() {
   }, []);
 
   const handleSelectHistoryPrompt = (selectedPrompt: string) => {
+    const localDraft = readActivePipelineDraft();
+    if (localDraft?.state.prompt.trim() === selectedPrompt.trim()) {
+      const state = localDraft.state;
+      pipelineIdRef.current = localDraft.id;
+      clearEvidence();
+      setPrompt(state.prompt);
+      setConfirmedInterface(state.confirmedInterface);
+      setLockedTestSuite(state.lockedTestSuite);
+      setBenchmarkInfo(state.benchmarkInfo);
+      setResultData(state.resultData);
+      setHasGeneratedResult(state.hasGeneratedResult);
+      setBackendVerification(state.backendVerification);
+      setOptimizationResult(state.optimizationResult);
+      setRepairBaseFiles(state.repairBaseFiles ?? null);
+      setCompareResult(state.compareResult);
+      setGenerationSettings(restoreGenerationSettings(state.generationSettings, apiSettings));
+      setAutomaticOptimizer(restoredOptimizerState(state.automaticOptimizer));
+      setPreOptimizationFiles(state.preOptimizationFiles ?? null);
+      setPreOptimizationVerification(state.preOptimizationVerification ?? null);
+      setAllLogs(state.allLogs ?? state.resultData.agentLogs ?? []);
+      setCurrentLog(state.currentLog ?? null);
+      setErrorMessage(state.errorMessage ?? null);
+      setRawErrorResponse(state.rawErrorResponse ?? null);
+      setVerificationError(state.verificationError ?? null);
+      setRepairError(state.repairError ?? null);
+      setCurrentStep(state.currentStep ?? 1);
+      setActiveView('pipeline');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    pipelineIdRef.current = null;
+    try { localStorage.removeItem(ACTIVE_PIPELINE_KEY); } catch {}
     clearEvidence();
     setConfirmedInterface(null);
     setLockedTestSuite(null);
@@ -249,9 +351,19 @@ export function App() {
       setHasGeneratedResult(state.hasGeneratedResult);
       setBackendVerification(state.backendVerification);
       setOptimizationResult(state.optimizationResult);
+      setRepairBaseFiles(state.repairBaseFiles ?? null);
       setCompareResult(state.compareResult);
-      setGenerationSettings(state.generationSettings);
-      setCurrentStep(state.currentStep);
+      setGenerationSettings(restoreGenerationSettings(state.generationSettings, apiSettings));
+      setAutomaticOptimizer(restoredOptimizerState(state.automaticOptimizer));
+      setPreOptimizationFiles(state.preOptimizationFiles ?? null);
+      setPreOptimizationVerification(state.preOptimizationVerification ?? null);
+      setAllLogs(state.allLogs ?? state.resultData.agentLogs ?? []);
+      setCurrentLog(state.currentLog ?? null);
+      setErrorMessage(state.errorMessage ?? null);
+      setRawErrorResponse(state.rawErrorResponse ?? null);
+      setVerificationError(state.verificationError ?? null);
+      setRepairError(state.repairError ?? null);
+      setCurrentStep(state.currentStep ?? 1);
       setActiveView('pipeline');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -280,23 +392,24 @@ export function App() {
     setCurrentUser(updatedUser);
   };
 
-  const [resultData, setResultData] = useState<AIResultData>(createInitialResultData());
-  const [hasGeneratedResult, setHasGeneratedResult] = useState(false);
+  const [resultData, setResultData] = useState<AIResultData>(activeDraft?.state.resultData ?? createInitialResultData());
+  const [hasGeneratedResult, setHasGeneratedResult] = useState(activeDraft?.state.hasGeneratedResult ?? false);
   const [apiSettings, setApiSettings] = useState<ApiSettings>(loadSettings);
-  const [backendVerification, setBackendVerification] = useState<VerificationResponse | null>(null);
-  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [backendVerification, setBackendVerification] = useState<VerificationResponse | null>(activeDraft?.state.backendVerification ?? null);
+  const [verificationError, setVerificationError] = useState<string | null>(activeDraft?.state.verificationError ?? null);
   const [isVerifying, setIsVerifying] = useState(false);
-  const [automaticOptimizer, setAutomaticOptimizer] = useState<AutomaticOptimizerState>({ status: 'idle', message: '', log: [] });
-  const [preOptimizationFiles, setPreOptimizationFiles] = useState<GeneratedCodeFile[] | null>(null);
-  const [preOptimizationVerification, setPreOptimizationVerification] = useState<VerificationResponse | null>(null);
+  const [automaticOptimizer, setAutomaticOptimizer] = useState<AutomaticOptimizerState>(() => restoredOptimizerState(activeDraft?.state.automaticOptimizer));
+  const [preOptimizationFiles, setPreOptimizationFiles] = useState<GeneratedCodeFile[] | null>(activeDraft?.state.preOptimizationFiles ?? null);
+  const [preOptimizationVerification, setPreOptimizationVerification] = useState<VerificationResponse | null>(activeDraft?.state.preOptimizationVerification ?? null);
   const optimizerAbortRef = useRef<AbortController | null>(null);
-  const [optimizationResult, setOptimizationResult] = useState<OptimizationResponse | null>(null);
-  const [compareResult, setCompareResult] = useState<CompareRepairResponse | null>(null);
-  const [repairError, setRepairError] = useState<string | null>(null);
+  const [optimizationResult, setOptimizationResult] = useState<OptimizationResponse | null>(activeDraft?.state.optimizationResult ?? null);
+  const [repairBaseFiles, setRepairBaseFiles] = useState<GeneratedCodeFile[] | null>(activeDraft?.state.repairBaseFiles ?? null);
+  const [compareResult, setCompareResult] = useState<CompareRepairResponse | null>(activeDraft?.state.compareResult ?? null);
+  const [repairError, setRepairError] = useState<string | null>(activeDraft?.state.repairError ?? null);
   const [isOptimizing, setIsOptimizing] = useState(false);
-  const [confirmedInterface, setConfirmedInterface] = useState<InterfaceDefinition | null>(null);
-  const [lockedTestSuite, setLockedTestSuite] = useState<LockedTestSuite | null>(null);
-  const [benchmarkInfo, setBenchmarkInfo] = useState<{ benchmark: string; problemId: string } | null>(null);
+  const [confirmedInterface, setConfirmedInterface] = useState<InterfaceDefinition | null>(activeDraft?.state.confirmedInterface ?? null);
+  const [lockedTestSuite, setLockedTestSuite] = useState<LockedTestSuite | null>(activeDraft?.state.lockedTestSuite ?? null);
+  const [benchmarkInfo, setBenchmarkInfo] = useState<{ benchmark: string; problemId: string } | null>(activeDraft?.state.benchmarkInfo ?? null);
 
   // Intercept navigation to the app from the landing page
   const handleLandingClick = (e: React.MouseEvent) => {
@@ -361,37 +474,66 @@ export function App() {
     }
   };
 
-  const [generationSettings, setGenerationSettings] = useState<ApiSettings | null>(null);
+  const [generationSettings, setGenerationSettings] = useState<ApiSettings | null>(() =>
+    restoreGenerationSettings(activeDraft?.state.generationSettings, apiSettings),
+  );
+
+  const createPipelineSnapshotState = (): PersistedPipelineState => ({
+    prompt,
+    confirmedInterface,
+    lockedTestSuite,
+    benchmarkInfo,
+    resultData,
+    hasGeneratedResult,
+    backendVerification,
+    optimizationResult,
+    repairBaseFiles,
+    compareResult,
+    generationSettings: generationSettings
+      ? { ...generationSettings, apiKey: '', credentials: undefined }
+      : null,
+    currentStep,
+    automaticOptimizer,
+    preOptimizationFiles,
+    preOptimizationVerification,
+    allLogs,
+    currentLog,
+    errorMessage,
+    rawErrorResponse,
+    verificationError,
+    repairError,
+  });
 
   useEffect(() => {
     if (!prompt.trim()) return;
     if (snapshotTimerRef.current != null) window.clearTimeout(snapshotTimerRef.current);
+    const state = createPipelineSnapshotState();
+    try {
+      localStorage.setItem(ACTIVE_PIPELINE_KEY, JSON.stringify({
+        id: pipelineIdRef.current,
+        activeView,
+        state,
+      } satisfies ActivePipelineDraft));
+    } catch {
+      // Local recovery is best-effort when the browser storage quota is full.
+    }
+    if (activeView === 'history') return;
     snapshotTimerRef.current = window.setTimeout(() => {
-      const state: PersistedPipelineState = {
-        prompt,
-        confirmedInterface,
-        lockedTestSuite,
-        benchmarkInfo,
-        resultData,
-        hasGeneratedResult,
-        backendVerification,
-        optimizationResult,
-        compareResult,
-        generationSettings,
-        currentStep,
-      };
-      void savePipelineSnapshot(pipelineIdRef.current, state).then(id => {
+      void persistPipelineSnapshot(state).then(id => {
         pipelineIdRef.current = id;
-        setHistoryItems(items => items.map(item =>
-          item.prompt === prompt.trim() ? { ...item, id, pipelineId: id } : item,
-        ));
+        try {
+          localStorage.setItem(ACTIVE_PIPELINE_KEY, JSON.stringify({ id, activeView, state } satisfies ActivePipelineDraft));
+        } catch {}
+        upsertPipelineHistoryItem(id);
       }).catch(() => {});
     }, 500);
     return () => {
       if (snapshotTimerRef.current != null) window.clearTimeout(snapshotTimerRef.current);
     };
   }, [prompt, confirmedInterface, lockedTestSuite, benchmarkInfo, resultData, hasGeneratedResult,
-    backendVerification, optimizationResult, compareResult, generationSettings, currentStep]);
+    backendVerification, optimizationResult, repairBaseFiles, compareResult, generationSettings, currentStep,
+    automaticOptimizer, preOptimizationFiles, preOptimizationVerification, allLogs, currentLog,
+    errorMessage, rawErrorResponse, verificationError, repairError, activeView]);
 
   // In-flight results belong to one input, test lock, and code snapshot.
   const runVersion = useRef(0);
@@ -405,6 +547,7 @@ export function App() {
     setPreOptimizationFiles(null);
     setPreOptimizationVerification(null);
     setOptimizationResult(null);
+    setRepairBaseFiles(null);
     setCompareResult(null);
     setRepairError(null);
     setVerificationError(null);
@@ -733,7 +876,10 @@ export function App() {
     if (!resultData?.generatedCode || resultData.generatedCode.length === 0) return;
     const version = runVersion.current;
     setRepairError(null);
-    if (!continuation) setOptimizationResult(null);
+    if (!continuation) {
+      setRepairBaseFiles(resultData.generatedCode);
+      setOptimizationResult(null);
+    }
     setCompareResult(null);
     setIsOptimizing(true);
     try {
@@ -780,8 +926,6 @@ export function App() {
     setPreOptimizationVerification(null);
     setBackendVerification(null);
     setVerificationError(null);
-    setOptimizationResult(null);
-    setCompareResult(null);
     // Open Step 7 for either repair snapshot, even while fresh verification runs.
     // The optimizer remains available for unverified baselines; its candidate
     // still must pass differential checks and locked-suite verification to apply.
@@ -865,9 +1009,9 @@ export function App() {
     setResultData(prev => ({ ...prev, findings: updatedFindings }));
   };
 
-  const maxUnlockedStep: PipelineStep = optimizationResult
-    ? 7
-    : backendVerification
+  const previouslyUnlockedStep = optimizationResult || compareResult
+    ? 6
+    : automaticOptimizer.result || backendVerification
     ? 7
     : hasGeneratedResult
     ? 5
@@ -876,6 +1020,51 @@ export function App() {
     : confirmedInterface
     ? 3
     : 2;
+  const maxUnlockedStep = Math.max(currentStep, previouslyUnlockedStep) as PipelineStep;
+
+  const handleLeavePipeline = async () => {
+    if (prompt.trim()) {
+      if (snapshotTimerRef.current != null) {
+        window.clearTimeout(snapshotTimerRef.current);
+        snapshotTimerRef.current = null;
+      }
+      const state = createPipelineSnapshotState();
+      const localHistoryItem: HistoryItem = {
+        id: `local-${Date.now()}`,
+        prompt: prompt.trim(),
+        timestamp: new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+        provider: generationSettings?.provider,
+        model: generationSettings?.model,
+        verdict: `step-${currentStep}`,
+      };
+      try {
+        localStorage.setItem(ACTIVE_PIPELINE_KEY, JSON.stringify({
+          id: pipelineIdRef.current,
+          activeView: 'history',
+          state,
+        } satisfies ActivePipelineDraft));
+        const rawHistory = localStorage.getItem('veriflow_history');
+        const localItems: HistoryItem[] = rawHistory ? JSON.parse(rawHistory) : [];
+        const nextHistory = [localHistoryItem, ...localItems.filter(item => item.prompt !== prompt.trim())].slice(0, 30);
+        localStorage.setItem('veriflow_history', JSON.stringify(nextHistory));
+      } catch {}
+      setHistoryItems(items => [localHistoryItem, ...items.filter(item => item.prompt !== prompt.trim())].slice(0, 30));
+      setActiveView('history');
+      try {
+        const id = await persistPipelineSnapshot(state);
+        pipelineIdRef.current = id;
+        try {
+          localStorage.setItem(ACTIVE_PIPELINE_KEY, JSON.stringify({ id, activeView: 'history', state } satisfies ActivePipelineDraft));
+        } catch {}
+        upsertPipelineHistoryItem(id);
+      } catch {
+        // The synchronous local snapshot remains recoverable if the API is offline.
+      }
+    } else {
+      setActiveView('history');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleSignOut = () => {
     clearSession();
@@ -903,6 +1092,8 @@ export function App() {
           apiSettings={apiSettings}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onSignOut={handleSignOut}
+          onLeavePipeline={handleLeavePipeline}
+          hasActivePipeline={Boolean(prompt.trim()) && activeView !== 'history'}
           className="backdrop-blur-xl bg-white/90 border-b border-[color:var(--color-hairline)]"
           onGoToLanding={() => {
             if (activeView !== 'pipeline') {
@@ -1052,6 +1243,7 @@ export function App() {
             result={resultData}
             backendVerification={backendVerification}
             optimizationResult={optimizationResult}
+            repairBaseFiles={repairBaseFiles}
             compareResult={compareResult}
             isOptimizing={isOptimizing}
             onRunOptimization={handleRunOptimization}

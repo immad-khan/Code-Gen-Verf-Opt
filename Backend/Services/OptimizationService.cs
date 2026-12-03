@@ -776,6 +776,13 @@ public class OptimizationService
             }
         }
 
+        var lockedTestEvidence = LockedTestFailureEvidence.Format(verification);
+        if (!string.IsNullOrWhiteSpace(lockedTestEvidence))
+        {
+            errorLogSb.AppendLine();
+            errorLogSb.AppendLine(lockedTestEvidence);
+        }
+
         if (mode is "dou" or "dou_no_bt")
         {
             // Exact Figure 6 prompt from paper
