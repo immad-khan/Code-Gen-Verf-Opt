@@ -87,7 +87,9 @@ public class OptimizationService
     {
         var totalSw = Stopwatch.StartNew();
         var response = new OptimizationResponse();
-        var startIteration = request.RepairMode == "improved" ? Math.Clamp(request.StartIteration, 1, 2) : 1;
+        // The UI may submit iteration 2 as a separate continuation request for any mode.
+        // Honor that value so the prompt, response, and summary all refer to the same pass.
+        var startIteration = Math.Clamp(request.StartIteration, 1, 2);
         var maxIterations = Math.Clamp(request.MaxIterations, 1, 3 - startIteration);
         bool? Outcome(VerificationResponse? result) => request.RepairMode == "improved"
             ? ImprovedRepairOutcome(result) : TestOutcome(result);
@@ -776,6 +778,34 @@ public class OptimizationService
         // Type C: "The functionality of code is incorrect"
         // Timeout: "The execution of the code has exceeded the time limit"
         var errorLogSb = new StringBuilder();
+        if (verification != null)
+        {
+            var metrics = verification.Metrics;
+            var verificationChecks = verification.Techniques
+                .Where(t => t.Id != 3 && t.Status is "PASS" or "FAIL" or "SKIP" or "ERROR")
+                .ToList();
+            var passedChecks = verificationChecks.Count(t => t.Status == "PASS");
+            var verificationScore = verificationChecks.Count > 0
+                ? $"{passedChecks}/{verificationChecks.Count} ({Math.Round((double)passedChecks / verificationChecks.Count * 100, 1)}%)"
+                : "not available";
+
+            errorLogSb.AppendLine($"Current repair pass: iteration {iteration} of {maxIterations}");
+            errorLogSb.AppendLine($"Fresh verification verdict: {verification.OverallVerdict}");
+            errorLogSb.AppendLine(metrics.TotalTests > 0
+                ? $"Locked unit-test passing rate: {metrics.PassedTests}/{metrics.TotalTests} ({metrics.PassRate:0.0}%)"
+                : "Locked unit-test passing rate: not available (no test cases were measured)");
+            errorLogSb.AppendLine($"Non-unit verification score: {verificationScore}");
+            foreach (var check in verification.Techniques)
+            {
+                errorLogSb.AppendLine($"- {check.Name} [ID {check.Id}]: {check.Status}");
+                if (check.Status != "PASS" && !string.IsNullOrWhiteSpace(check.Details))
+                    errorLogSb.AppendLine($"  Details: {check.Details}");
+                foreach (var issue in check.Issues.Take(5))
+                    errorLogSb.AppendLine($"  Finding in {issue.File}{(issue.Line.HasValue ? $":{issue.Line.Value}" : "")}: {issue.Message}");
+            }
+            errorLogSb.AppendLine();
+        }
+
         bool hasTimeout = diagnosis.Bugs.Any(b => b.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase) || (b.TaxonomyId == "B.5" && b.Message.Contains("time limit", StringComparison.OrdinalIgnoreCase)))
             || (verification?.Techniques.Any(t => t.Details.Contains("timeout", StringComparison.OrdinalIgnoreCase)) ?? false);
         bool hasSyntaxOrRuntime = diagnosis.Bugs.Any(b => b.PrimaryType.Contains("Syntax") || b.PrimaryType.Contains("Runtime"));

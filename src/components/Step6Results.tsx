@@ -5,6 +5,7 @@ import { parsePytestCaseLogs } from '../lib/pytestLog';
 
 interface Props {
   stages: ResultStages;
+  repairIterations?: CodeStageSnapshot[];
   optimizerMessage?: string;
   onBack: () => void;
   onExportReport?: () => void;
@@ -49,15 +50,15 @@ function ResultColumn({ title, subtitle, snapshot, missing }: {
   );
 }
 
-export function Step6Results({ stages, optimizerMessage, onBack, onExportReport }: Props) {
+export function Step6Results({ stages, repairIterations = [], optimizerMessage, onBack, onExportReport }: Props) {
   return <div className="flex-1 max-w-[1600px] w-full mx-auto px-4 md:px-8 py-6 flex flex-col gap-5 animate-fade-up">
-    <div><button onClick={onBack} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 mb-2"><ArrowLeft className="w-3.5 h-3.5" /> Back to optimizer</button><div className="flex items-center gap-2"><BarChart3 className="w-6 h-6 text-violet-600" /><h1 className="text-2xl font-bold text-slate-900">Results comparison</h1></div><p className="text-sm text-slate-500 mt-1">Compare the generated, repaired, and optimized code. Scores use the verification recorded for each exact version; missing results are never assumed to pass.</p></div>
+    <div><button onClick={onBack} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 mb-2"><ArrowLeft className="w-3.5 h-3.5" /> Back to optimizer</button><div className="flex items-center gap-2"><BarChart3 className="w-6 h-6 text-violet-600" /><h1 className="text-2xl font-bold text-slate-900">Results comparison</h1></div><p className="text-sm text-slate-500 mt-1">Compare the original code with repair iteration 1 and repair iteration 2. Scores use the verification recorded for each exact version; missing results are never assumed to pass.</p></div>
     {onExportReport && <div><button type="button" onClick={onExportReport} className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold cursor-pointer"><Download className="w-4 h-4" /> Export full report (.md)</button><p className="text-xs text-slate-500 mt-1">Includes available prompts, code, test details, and repair and optimizer logs. Review before sharing.</p></div>}
     {optimizerMessage && <p className="text-xs rounded-xl bg-slate-50 border border-slate-200 p-3 text-slate-600">Optimizer: {optimizerMessage}</p>}
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
       <ResultColumn title="Generated code" subtitle="Original" snapshot={stages.original} missing="No original code snapshot is available." />
-      <ResultColumn title="Repaired code" subtitle="Repair" snapshot={stages.repaired} missing="No repair has been produced for this run. Repair may have been skipped." />
-      <ResultColumn title="Optimized code" subtitle="Performance" snapshot={stages.optimized} missing="No optimized version was applied. The optimizer may have been skipped, rejected, or found no supported improvement." />
+      <ResultColumn title="Repair 1" subtitle="First repair" snapshot={repairIterations[0] ?? stages.repaired} missing="Repair iteration 1 has not been produced." />
+      <ResultColumn title="Repair 2" subtitle="Second repair" snapshot={repairIterations[1] ?? null} missing="Repair iteration 2 has not been produced." />
     </div>
   </div>;
 }

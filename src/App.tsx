@@ -1337,7 +1337,6 @@ export function App() {
             files={resultData.generatedCode}
             preOptimizationFiles={preOptimizationFiles}
             confirmedInterface={confirmedInterface}
-            lockedTestSuite={lockedTestSuite}
             prompt={prompt}
             backendVerification={backendVerification}
             optimizerState={automaticOptimizer}
@@ -1352,6 +1351,10 @@ export function App() {
         )}
         {currentStep === 8 && <Step6Results
           stages={resultStages}
+          repairIterations={(optimizationResult?.iterations ?? []).map(iteration => ({
+            files: iteration.repairedFiles,
+            verification: iteration.reVerification ?? null,
+          }))}
           optimizerMessage={automaticOptimizer.message}
           onBack={() => setCurrentStep(7)}
           onExportReport={() => downloadSessionReport({

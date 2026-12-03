@@ -1,20 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  CheckCircle2,
   Download,
-  Lock,
   Play,
   RotateCcw,
-  ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Square,
   Zap,
 } from 'lucide-react';
-import type { GeneratedCodeFile, InterfaceDefinition, LockedTestSuite } from '../types';
+import type { GeneratedCodeFile, InterfaceDefinition } from '../types';
 import type { VerificationResponse } from '../services/verificationService';
-import { summarizePassingRate, summarizeVerificationScore } from '../lib/verificationSummary';
 import type { LogEntry, PipelineResult } from '../optimizer/engineTypes';
 import { findPrimaryPythonFile } from '../optimizer/verificationIntegration';
 import { CodeEditor } from '../optimizer/components/CodeEditor';
@@ -32,7 +27,6 @@ interface Step5OptimizerProps {
   files: GeneratedCodeFile[];
   preOptimizationFiles?: GeneratedCodeFile[] | null;
   confirmedInterface?: InterfaceDefinition | null;
-  lockedTestSuite?: LockedTestSuite | null;
   prompt: string;
   backendVerification: VerificationResponse | null;
   optimizerState: OptimizerWorkbenchState;
@@ -66,7 +60,6 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
   files,
   preOptimizationFiles,
   confirmedInterface,
-  lockedTestSuite,
   prompt,
   backendVerification,
   optimizerState,
@@ -125,8 +118,6 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
 
   const isRunning = optimizerState.status === 'running' || optimizerState.status === 'checking';
   const baselineVerified = backendVerification?.overallVerdict === 'VERIFIED';
-  const passingSummary = summarizePassingRate(backendVerification);
-  const verificationScore = summarizeVerificationScore(backendVerification);
   const hasAppliedRewrite = optimizerState.status === 'applied' && Boolean(preOptimizationFiles);
 
   const statusTone =
@@ -219,145 +210,13 @@ export const Step5Optimizer: React.FC<Step5OptimizerProps> = ({
         </div>
       </div>
 
-      {/* Three-Gate Safety Contract Banner */}
-      <div className="grid gap-3 md:grid-cols-3">
-        {/* Gate 1: Baseline Correctness */}
-        <div className="veriflow-card rounded-2xl p-3.5 flex items-start gap-3">
-          {baselineVerified ? (
-            <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-          ) : (
-            <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-          )}
-          <div className="min-w-0 text-xs">
-            <div className="font-bold text-slate-900">Gate 1 · Locked Baseline Correctness</div>
-            <div className="mt-0.5 text-[11px] text-slate-600">
-              Verdict:{' '}
-              <span
-                className={`font-mono font-semibold ${
-                  baselineVerified ? 'text-emerald-700' : 'text-amber-700'
-                }`}
-              >
-                {backendVerification?.overallVerdict || 'NOT_RUN'}
-              </span>
-              {lockedTestSuite?.hash && (
-                <span className="ml-2 inline-flex items-center gap-1 font-mono text-[10px] text-slate-500">
-                  <Lock className="w-2.5 h-2.5" /> {lockedTestSuite.hash.slice(0, 10)}…
-                </span>
-              )}
-              {backendVerification && (
-                <div className="mt-0.5 text-[10.5px] text-slate-500">
-                  Passing Rate: <span className="font-mono font-semibold text-slate-700">{passingSummary.rate != null ? `${passingSummary.rate}%` : '—'}</span>
-                  {' · '}
-                  Verification Score: <span className="font-mono font-semibold text-slate-700">{verificationScore.score != null ? `${verificationScore.score}%` : '—'}</span>
-                </div>
-              )}
-            </div>
-          </div>
+      {optimizerState.status !== 'idle' && (
+        <div className={`rounded-2xl border px-4 py-3 text-xs ${statusTone}`} role="status">
+          <span className="font-bold uppercase tracking-wider text-[10.5px] mr-2">
+            Optimizer · {optimizerState.status}
+          </span>
+          <span>{optimizerState.message}</span>
         </div>
-
-        {/* Gate 2: Differential & Benchmark Control */}
-        <div className="veriflow-card rounded-2xl p-3.5 flex items-start gap-3">
-          <Zap className="w-5 h-5 text-violet-600 shrink-0 mt-0.5" />
-          <div className="min-w-0 text-xs">
-            <div className="font-bold text-slate-900">Gate 2 · Differential &amp; A/B Speedup</div>
-            <div className="mt-0.5 text-[11px] text-slate-600">
-              {optimizerState.result?.protocol ? (
-                <>
-                  Final diff:{' '}
-                  <span
-                    className={`font-mono font-semibold ${
-                      optimizerState.result.protocol.final_verification_ok
-                        ? 'text-emerald-700'
-                        : 'text-rose-700'
-                    }`}
-                  >
-                    {optimizerState.result.protocol.final_verification_ok ? 'PASS' : 'REVERTED'}
-                  </span>{' '}
-                  · A/A control:{' '}
-                  <span
-                    className={`font-mono font-semibold ${
-                      optimizerState.result.protocol.benchmark_trustworthy
-                        ? 'text-emerald-700'
-                        : 'text-slate-600'
-                    }`}
-                  >
-                    {optimizerState.result.protocol.benchmark_trustworthy == null
-                      ? 'n/a'
-                      : optimizerState.result.protocol.benchmark_trustworthy
-                      ? 'TRUSTWORTHY'
-                      : 'NOISY'}
-                  </span>
-                </>
-              ) : (
-                'Requires ≥100 differential checks + trustworthy speedup over A/A noise.'
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Gate 3: Post-Optimization Locked Re-Verification */}
-        <div className="veriflow-card rounded-2xl p-3.5 flex items-start gap-3">
-          <CheckCircle2
-            className={`w-5 h-5 shrink-0 mt-0.5 ${
-              optimizerState.status === 'applied' ? 'text-emerald-600' : 'text-slate-400'
-            }`}
-          />
-          <div className="min-w-0 text-xs">
-            <div className="font-bold text-slate-900">Gate 3 · Locked Post-Check Guard</div>
-            <div className="mt-0.5 text-[11px] text-slate-600">
-              {optimizerState.status === 'applied' ? (
-                <span className="text-emerald-700 font-medium">
-                  Promoted — optimized code passed locked backend verification.
-                </span>
-              ) : optimizerState.status === 'unchanged' ? (
-                'Original verified code retained (no faster rewrite claimed).'
-              ) : optimizerState.status === 'rejected' ? (
-                <span className="text-amber-700 font-medium">
-                  Candidate rejected — original code retained.
-                </span>
-              ) : (
-                'Optimized candidates replace baseline only if locked suite stays VERIFIED.'
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Baseline status and optimization safety notice */}
-      {!baselineVerified ? (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="font-bold text-sm">
-              Baseline is {backendVerification?.overallVerdict || 'not verified yet'} — repair correctness before optimizing
-            </div>
-            <p className="mt-1 text-amber-900/90 leading-relaxed">
-              The optimizer rechecks the current code first and will skip rewrites until the baseline is verified. Use Verify or Repair to resolve the reported issues.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={onGoToVerification}
-              className="rounded-xl border border-amber-400 bg-white px-3.5 py-2 font-semibold text-amber-900 hover:bg-amber-100 transition cursor-pointer"
-            >
-              Step 5 · Verify
-            </button>
-            <button
-              onClick={onGoToRepair}
-              className="btn-primary px-4 py-2 font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" /> Step 6 · Repair Code →
-            </button>
-          </div>
-        </div>
-      ) : (
-        optimizerState.status !== 'idle' && (
-          <div className={`rounded-2xl border px-4 py-3 text-xs ${statusTone}`} role="status">
-            <span className="font-bold uppercase tracking-wider text-[10.5px] mr-2">
-              Optimizer · {optimizerState.status}
-            </span>
-            <span>{optimizerState.message}</span>
-          </div>
-        )
       )}
 
       {/* Main Two-Column Optimizer Workbench */}
