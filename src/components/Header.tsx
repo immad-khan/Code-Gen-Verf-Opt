@@ -1,5 +1,5 @@
 import React from 'react';
-import { KeyRound, LogOut, Home } from 'lucide-react';
+import { KeyRound, LogOut, Home, DoorOpen } from 'lucide-react';
 import { ApiSettings } from '../types';
 
 interface HeaderProps {
@@ -7,6 +7,8 @@ interface HeaderProps {
   onOpenSettings: () => void;
   onGoToLanding?: () => void;
   onGoToPipeline?: () => void;
+  onLeavePipeline?: () => void;
+  hasActivePipeline?: boolean;
   onSignOut?: () => void;
   user?: { name: string; email: string; phone?: string } | null;
   /** Top-level section navigation (AppShell passes SectionNav). */
@@ -22,6 +24,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onGoToLanding,
   onGoToPipeline,
+  onLeavePipeline,
+  hasActivePipeline = false,
   onSignOut,
   user,
   nav,
@@ -81,6 +85,18 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right controls: user profile + global status + API button + Logout */}
         <div className="flex items-center gap-2.5">
+          {onLeavePipeline && hasActivePipeline && (
+            <button
+              type="button"
+              onClick={onLeavePipeline}
+              className="px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600 hover:text-[#5b21b6] bg-slate-50 hover:bg-[#f6f2ff] border border-slate-200 hover:border-[#ddd0ff] transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+              title="Save this pipeline and leave it open in History"
+              aria-label="Leave pipeline"
+            >
+              <DoorOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Leave pipeline</span>
+            </button>
+          )}
           {status}
 
           <button
