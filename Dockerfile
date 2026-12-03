@@ -9,6 +9,7 @@ RUN dotnet restore "Backend/Backend.csproj"
 # Copy source code and shared taxonomy files
 COPY Backend/ Backend/
 COPY shared/ shared/
+COPY tivr/ tivr/
 
 # Build and publish
 WORKDIR "/src/Backend"
