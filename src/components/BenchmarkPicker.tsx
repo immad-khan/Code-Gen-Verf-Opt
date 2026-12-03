@@ -18,10 +18,9 @@ interface BenchmarkPickerProps {
     benchmark: string;
     problemId: string;
   }) => void;
-  onCancel?: () => void;
 }
 
-export const BenchmarkPicker: React.FC<BenchmarkPickerProps> = ({ onSelectProblem, onCancel }) => {
+export const BenchmarkPicker: React.FC<BenchmarkPickerProps> = ({ onSelectProblem }) => {
   const [selectedBenchmark, setSelectedBenchmark] = useState<'all' | 'humaneval_plus' | 'mbpp_plus' | 'apps_plus'>('all');
   const [problems, setProblems] = useState<BenchmarkProblemSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -113,15 +112,6 @@ export const BenchmarkPicker: React.FC<BenchmarkPickerProps> = ({ onSelectProble
             Choose from HumanEval+ (164), MBPP+ (399), or APPS+ (600). Dataset tests are read-only and pre-locked.
           </p>
         </div>
-        {onCancel && (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="text-xs text-[color:var(--color-ink-faint)] hover:text-[color:var(--color-ink)] px-3 py-1.5 rounded-lg border border-[color:var(--color-hairline)]"
-          >
-            Switch to Freeform Prompt
-          </button>
-        )}
       </div>
 
       {/* Benchmark Filter Tabs */}
