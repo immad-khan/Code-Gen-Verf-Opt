@@ -1,9 +1,17 @@
 import { backendBaseUrl } from '../api/client';
 import type {
-  AIResultData, ApiSettings, CompareRepairResponse, InterfaceDefinition,
-  LockedTestSuite, OptimizationResponse, PipelineStep,
+  AIResultData, AgentLog, ApiSettings, CompareRepairResponse, GeneratedCodeFile,
+  InterfaceDefinition, LockedTestSuite, OptimizationResponse, PipelineStep,
 } from '../types';
 import type { VerificationResponse } from './verificationService';
+import type { LogEntry, PipelineResult } from '../optimizer/engineTypes';
+
+export interface PersistedOptimizerState {
+  status: 'idle' | 'checking' | 'running' | 'applied' | 'unchanged' | 'skipped' | 'rejected' | 'unavailable';
+  message: string;
+  result?: PipelineResult;
+  log?: LogEntry[];
+}
 
 export interface PersistedPipelineState {
   prompt: string;
@@ -17,6 +25,15 @@ export interface PersistedPipelineState {
   compareResult: CompareRepairResponse | null;
   generationSettings: ApiSettings | null;
   currentStep: PipelineStep;
+  automaticOptimizer?: PersistedOptimizerState;
+  preOptimizationFiles?: GeneratedCodeFile[] | null;
+  preOptimizationVerification?: VerificationResponse | null;
+  allLogs?: AgentLog[];
+  currentLog?: AgentLog | null;
+  errorMessage?: string | null;
+  rawErrorResponse?: string | null;
+  verificationError?: string | null;
+  repairError?: string | null;
 }
 
 export interface PipelineHistoryRecord {
