@@ -1,0 +1,338 @@
+\documentclass[a4paper,landscape]{article}
+\usepackage[margin=12mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage{pdflscape}
+\usepackage{caption}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\tikzset{
+  arr/.style={-{Latex[length=2mm]},thick},
+  proc/.style={rectangle,rounded corners=2pt,draw,thick,align=center,
+    text width=3.3cm,minimum height=8mm,font=\small,inner sep=4pt},
+  smallproc/.style={rectangle,rounded corners=2pt,draw,thick,align=center,
+    text width=2.65cm,minimum height=7mm,font=\scriptsize,inner sep=3pt},
+  decision/.style={diamond,draw,thick,align=center,aspect=2.0,
+    text width=2.1cm,font=\scriptsize,inner sep=1pt},
+  terminal/.style={ellipse,draw,thick,align=center,text width=2.5cm,
+    minimum height=8mm,font=\small,inner sep=3pt},
+  datastore/.style={cylinder,shape border rotate=90,draw,thick,aspect=.25,
+    align=center,text width=2.7cm,minimum height=9mm,font=\scriptsize},
+  actor/.style={font=\scriptsize\bfseries,align=center},
+  lab/.style={font=\scriptsize,fill=white,inner sep=1pt},
+  frame/.style={draw,dashed,rounded corners,inner sep=5mm}
+}
+\newcommand{\startdiagram}[1]{\begin{landscape}\begin{center}\textbf{\large #1}\par\vspace{3mm}\begin{tikzpicture}[x=1cm,y=1cm]}
+\newcommand{\enddiagram}{\end{tikzpicture}\end{center}\end{landscape}\clearpage}
+\begin{document}
+
+% E1 account lifecycle
+\startdiagram{E1 — Account, Profile, Session and Provider Configuration}
+\node[terminal] (s) at (0,0) {Open workbench};
+\node[decision] (choice) at (4,0) {Choose access path};
+\node[smallproc] (email) at (8,2) {Enter email/password or start registration};
+\node[decision] (otpneeded) at (12,2) {OTP required for this flow?};
+\node[smallproc] (requestotp) at (16,2) {Request six-digit code by email/SMS};
+\node[smallproc] (submitotp) at (20,2) {Submit code};
+\node[decision] (otpvalid) at (24,2) {Valid, unexpired and under attempt limit?};
+\node[smallproc] (otpbad) at (24,-1) {Reject code; show safe error; allow retry if attempts remain};
+\node[smallproc] (recover) at (8,-2) {Choose password recovery; request OTP; verify code; set new password};
+\node[smallproc] (social) at (8,5) {Choose supported social provider; redirect for authorization};
+\node[smallproc] (callback) at (13,5) {Receive provider authorization response};
+\node[decision] (socialok) at (18,5) {Successful response and valid provider identity?};
+\node[smallproc] (auth) at (29,2) {Authenticate credentials or complete verified registration};
+\node[decision] (account) at (34,2) {Unique account found / created successfully?};
+\node[smallproc] (fail) at (34,-1) {Show failure; stay in access flow; permit correction/retry};
+\node[datastore] (userdb) at (39,2) {Persistent user record};
+\node[smallproc] (session) at (44,2) {Create or restore available session; load profile};
+\node[smallproc] (profile) at (49,2) {User may edit supported profile fields};
+\node[decision] (saveprofile) at (54,2) {Profile input valid?};
+\node[smallproc] (profileerr) at (54,-1) {Show field errors; retain current profile; edit again};
+\node[smallproc] (save) at (59,2) {Persist profile changes; refresh displayed profile state};
+\node[smallproc] (settings) at (64,2) {Open provider settings; choose supported LLM provider and enter configuration};
+\node[smallproc] (test) at (69,2) {Test provider connection};
+\node[decision] (providerok) at (74,2) {Connection usable?};
+\node[smallproc] (provfail) at (74,-1) {Report failure without secret values; correct settings and retest};
+\node[smallproc] (retain) at (79,2) {Retain usable provider selection; never log credentials};
+\node[terminal] (ready) at (84,2) {Workbench ready};
+\node[smallproc] (refresh) at (49,5) {Browser refresh / return to workbench};
+\node[decision] (sessionvalid) at (55,5) {Available session still valid?};
+\node[smallproc] (restore) at (61,5) {Restore user identity and profile state};
+\draw[arr] (s)--(choice);
+\draw[arr] (choice)--node[lab,above]{Email} (email);
+\draw[arr] (email)--(otpneeded);
+\draw[arr] (otpneeded)--node[lab,above]{Yes} (requestotp);
+\draw[arr] (requestotp)--(submitotp); \draw[arr] (submitotp)--(otpvalid);
+\draw[arr] (otpvalid)--node[lab,above]{Yes} (auth);
+\draw[arr] (otpvalid)--node[lab,right]{No} (otpbad);
+\draw[arr] (otpbad) |- (requestotp);
+\draw[arr] (otpneeded) |- node[lab,pos=.25,left]{No} (auth);
+\draw[arr] (choice)--node[lab,above]{Social} (social);
+\draw[arr] (social)--(callback); \draw[arr] (callback)--(socialok);
+\draw[arr] (socialok)--node[lab,above]{Yes} (auth);
+\draw[arr] (socialok) |- node[lab,pos=.25,right]{No} (fail);
+\draw[arr] (choice) |- node[lab,pos=.25,left]{Recover password} (recover);
+\draw[arr] (recover)-|(email);
+\draw[arr] (auth)--(account); \draw[arr] (account)--node[lab,above]{Yes} (userdb);
+\draw[arr] (account)--node[lab,right]{No} (fail); \draw[arr] (fail) |- (email);
+\draw[arr] (userdb)--(session); \draw[arr] (session)--(profile);
+\draw[arr] (profile)--(saveprofile); \draw[arr] (saveprofile)--node[lab,above]{Yes} (save);
+\draw[arr] (saveprofile)--node[lab,right]{No} (profileerr); \draw[arr] (profileerr)|-(profile);
+\draw[arr] (save)--(settings); \draw[arr] (settings)--(test); \draw[arr] (test)--(providerok);
+\draw[arr] (providerok)--node[lab,above]{Yes} (retain); \draw[arr] (providerok)--node[lab,right]{No} (provfail);
+\draw[arr] (provfail)|-(settings); \draw[arr] (retain)--(ready);
+\draw[arr] (profile)--(refresh); \draw[arr] (refresh)--(sessionvalid);
+\draw[arr] (sessionvalid)--node[lab,above]{Yes} (restore); \draw[arr] (restore)|-(profile);
+\draw[arr] (sessionvalid) |- node[lab,pos=.25,right]{No} (s);
+\end{tikzpicture}\end{center}\end{landscape}\clearpage
+
+% E2 task setup
+\startdiagram{E2 — Task Selection and Interface Contract}
+\node[terminal] (s) at (0,0) {Start task setup};
+\node[decision] (source) at (4,0) {Task source?};
+\node[smallproc] (custom) at (8,2) {Enter natural-language task; optionally choose prompt preset};
+\node[decision] (nonempty) at (12,2) {Task non-empty and acceptable?};
+\node[smallproc] (taskerr) at (12,-1) {Show validation message; remain on prompt input};
+\node[smallproc] (benchmark) at (8,-2) {Choose HumanEval+, MBPP+ or APPS+ collection};
+\node[smallproc] (search) at (13,-2) {Search/filter benchmark problems};
+\node[decision] (selected) at (18,-2) {Problem selected?};
+\node[smallproc] (keepsearch) at (18,-5) {Keep picker open; refine query or choose another problem};
+\node[smallproc] (loadbench) at (23,-2) {Load task and permitted benchmark configuration only};
+\node[smallproc] (extract) at (28,0) {Extract function name/signature/docs or stdin/stdout contract};
+\node[smallproc] (review) at (33,0) {Display proposed contract for user review};
+\node[decision] (editq) at (38,0) {User edits contract?};
+\node[smallproc] (edit) at (43,2) {Edit function, parameters, types, return, docs or I/O specification};
+\node[smallproc] (validate) at (48,0) {Validate required contract fields and consistency};
+\node[decision] (complete) at (53,0) {Contract complete and unambiguous?};
+\node[smallproc] (missing) at (53,-3) {Identify missing/invalid fields; do not advance};
+\node[datastore] (store) at (59,0) {Store confirmed task + contract};
+\node[terminal] (done) at (64,0) {Proceed to E3};
+\node[smallproc] (safe) at (23,-5) {Expected benchmark outputs remain withheld from generation stage};
+\draw[arr] (s)--(source);
+\draw[arr] (source)--node[lab,above]{Custom} (custom);
+\draw[arr] (custom)--(nonempty);
+\draw[arr] (nonempty)--node[lab,above]{Yes} (extract);
+\draw[arr] (nonempty)--node[lab,right]{No} (taskerr); \draw[arr] (taskerr)|-(custom);
+\draw[arr] (source)--node[lab,below]{Benchmark} (benchmark);
+\draw[arr] (benchmark)--(search); \draw[arr] (search)--(selected);
+\draw[arr] (selected)--node[lab,above]{Yes} (loadbench);
+\draw[arr] (selected)--node[lab,right]{No} (keepsearch); \draw[arr] (keepsearch)-|(search);
+\draw[arr] (loadbench)-|(extract); \draw[arr] (loadbench)--(safe);
+\draw[arr] (extract)--(review); \draw[arr] (review)--(editq);
+\draw[arr] (editq)--node[lab,above]{Yes} (edit); \draw[arr] (edit)-|(validate);
+\draw[arr] (editq)--node[lab,below]{No} (validate);
+\draw[arr] (validate)--(complete);
+\draw[arr] (complete)--node[lab,above]{Yes} (store); \draw[arr] (store)--(done);
+\draw[arr] (complete)--node[lab,right]{No} (missing); \draw[arr] (missing)-|(edit);
+\end{tikzpicture}\end{center}\end{landscape}\clearpage
+
+% E3 test lifecycle
+\startdiagram{E3 — Independent Test Generation, Stub Validation and Locking}
+\node[terminal] (s) at (0,0) {Confirmed task and contract};
+\node[decision] (eligible) at (5,0) {Task/contract available and confirmed?};
+\node[smallproc] (blocked) at (5,-3) {Block test generation; return to E2 to complete contract};
+\node[proc] (prompt) at (11,0) {Build test-generation input from task + contract only; exclude solution code and withheld expected outputs};
+\node[smallproc] (generate) at (17,0) {Generate candidate pytest tests};
+\node[decision] (parsed) at (22,0) {Tests parse and meet basic structure?};
+\node[smallproc] (fix) at (22,-3) {Report malformed/empty output; revise or regenerate};
+\node[smallproc] (stub) at (28,0) {Execute candidate suite against non-implemented stub in configured environment};
+\node[decision] (stubresult) at (34,0) {Stub-check outcome?};
+\node[smallproc] (vacuous) at (34,-3) {Identify tests passing on stub / vacuous behavior; flag for review};
+\node[smallproc] (review) at (40,0) {User reviews test content and stub diagnostics};
+\node[decision] (approve) at (46,0) {Approve candidate tests?};
+\node[smallproc] (revise) at (46,-3) {Edit/remove/add tests; preserve permitted task/contract basis};
+\node[smallproc] (rerun) at (52,0) {Re-run applicable parse/stub validation after edits};
+\node[decision] (valid) at (58,0) {Review and applicable validation complete?};
+\node[smallproc] (lock) at (64,0) {Calculate SHA-256 over exact confirmed test content};
+\node[datastore] (locked) at (70,0) {Store immutable locked tests + digest};
+\node[terminal] (done) at (76,0) {Tests locked for downstream runs};
+\node[smallproc] (integrity) at (70,-3) {Repair/optimization cannot change locked suite; benchmark oracle remains withheld};
+\draw[arr] (s)--(eligible);
+\draw[arr] (eligible)--node[lab,above]{Yes} (prompt);
+\draw[arr] (eligible)--node[lab,right]{No} (blocked);
+\draw[arr] (blocked)-|(s);
+\draw[arr] (prompt)--(generate); \draw[arr] (generate)--(parsed);
+\draw[arr] (parsed)--node[lab,above]{Yes} (stub);
+\draw[arr] (parsed)--node[lab,right]{No} (fix); \draw[arr] (fix)-|(generate);
+\draw[arr] (stub)--(stubresult);
+\draw[arr] (stubresult)--node[lab,above]{Passes vacuously} (vacuous);
+\draw[arr] (stubresult)--node[lab,below]{Fails as expected / other result} (review);
+\draw[arr] (vacuous)-|(review); \draw[arr] (review)--(approve);
+\draw[arr] (approve)--node[lab,above]{Yes} (valid);
+\draw[arr] (approve)--node[lab,right]{No / revise} (revise);
+\draw[arr] (revise)--(rerun); \draw[arr] (rerun)-|(review);
+\draw[arr] (valid)--node[lab,above]{Yes} (lock); \draw[arr] (valid) |- node[lab,pos=.25,right]{No: review again} (review);
+\draw[arr] (lock)--(locked); \draw[arr] (locked)--(done); \draw[arr] (locked)--(integrity);
+\end{tikzpicture}\end{center}\end{landscape}\clearpage
+
+% E4 generation
+\startdiagram{E4 — Candidate Code Generation and Inspection}
+\node[terminal] (s) at (0,0) {Start generation};
+\node[decision] (ready) at (5,0) {Confirmed task, contract, locked test setup and provider available?};
+\node[smallproc] (missing) at (5,-3) {Block; direct user to complete missing E1/E2/E3 setup};
+\node[proc] (request) at (12,0) {Assemble generation context from confirmed task, interface and allowed setup; never include locked evaluation tests};
+\node[smallproc] (call) at (19,0) {Call configured LLM provider};
+\node[decision] (response) at (24,0) {Usable generation response?};
+\node[smallproc] (providererr) at (24,-3) {Show sanitized provider/format error; credentials remain secret};
+\node[smallproc] (parse) at (30,0) {Parse response into generated file collection};
+\node[decision] (files) at (35,0) {At least one valid file?};
+\node[smallproc] (formaterr) at (35,-3) {Report empty/invalid output; allow retry or regeneration};
+\node[datastore] (snapshot) at (41,0) {Store original code snapshot};
+\node[smallproc] (explorer) at (47,0) {Render file tree, file count, path, metadata, description if available, and source};
+\node[decision] (action) at (53,0) {User action?};
+\node[terminal] (verify) at (60,2) {Proceed to E5 verification};
+\node[smallproc] (copy) at (60,0) {Copy/download selected file or code collection};
+\node[smallproc] (regen) at (60,-2) {Regenerate using same confirmed prompt and interface};
+\node[smallproc] (invalidate) at (67,-2) {Replace candidate; clear/replace dependent stale verification, repair and optimization state};
+\draw[arr] (s)--(ready); \draw[arr] (ready)--node[lab,above]{Yes} (request);
+\draw[arr] (ready)--node[lab,right]{No} (missing); \draw[arr] (missing)-|(s);
+\draw[arr] (request)--(call); \draw[arr] (call)--(response);
+\draw[arr] (response)--node[lab,above]{Yes} (parse);
+\draw[arr] (response)--node[lab,right]{No} (providererr); \draw[arr] (providererr)-|(call);
+\draw[arr] (parse)--(files); \draw[arr] (files)--node[lab,above]{Yes} (snapshot);
+\draw[arr] (files)--node[lab,right]{No} (formaterr); \draw[arr] (formaterr)-|(call);
+\draw[arr] (snapshot)--(explorer); \draw[arr] (explorer)--(action);
+\draw[arr] (action)--node[lab,above]{Proceed} (verify);
+\draw[arr] (action)--node[lab,above]{Copy/download} (copy);
+\draw[arr] (action)--node[lab,below]{Regenerate} (regen);
+\draw[arr] (regen)--(invalidate); \draw[arr] (invalidate)-|(request);
+\end{tikzpicture}\end{center}\end{landscape}\clearpage
+
+% E5 verification provisional based on provided excerpt references
+\startdiagram{E5 — Verification (Provisional; align with omitted E5 acceptance criteria)}
+\node[terminal] (s) at (0,0) {Candidate selected for verification};
+\node[decision] (precheck) at (5,0) {Candidate, confirmed contract and locked tests available?};
+\node[smallproc] (blocked) at (5,-3) {Block run; identify missing prerequisite; return to relevant stage};
+\node[smallproc] (capture) at (11,0) {Record candidate snapshot identity, test-lock digest and run configuration};
+\node[smallproc] (prepare) at (17,0) {Create isolated verification environment; prepare candidate and permitted tests};
+\node[decision] (setupok) at (22,0) {Environment setup successful?};
+\node[smallproc] (setupfail) at (22,-3) {Record setup failure; report unresolved run; allow retry after correction};
+\node[smallproc] (execute) at (28,0) {Execute configured checks against candidate using locked test reference};
+\node[decision] (finished) at (34,0) {Checks completed within limits?};
+\node[smallproc] (timeout) at (34,-3) {Record timeout/crash/runner failure; do not claim pass};
+\node[smallproc] (collect) at (40,0) {Collect test outcomes, logs, metrics and diagnostics};
+\node[decision] (verdict) at (46,0) {All required verification gates passed?};
+\node[terminal] (pass) at (52,2) {Record passing verdict tied to snapshot and test digest};
+\node[terminal] (fail) at (52,-2) {Record failing or unresolved verdict with evidence};
+\node[smallproc] (next) at (59,0) {Display results; user may proceed to repair or inspect candidate};
+\draw[arr] (s)--(precheck); \draw[arr] (precheck)--node[lab,above]{Yes} (capture);
+\draw[arr] (precheck)--node[lab,right]{No} (blocked); \draw[arr] (blocked)-|(s);
+\draw[arr] (capture)--(prepare); \draw[arr] (prepare)--(setupok);
+\draw[arr] (setupok)--node[lab,above]{Yes} (execute);
+\draw[arr] (setupok)--node[lab,right]{No} (setupfail); \draw[arr] (setupfail)-|(prepare);
+\draw[arr] (execute)--(finished);
+\draw[arr] (finished)--node[lab,above]{Yes} (collect);
+\draw[arr] (finished)--node[lab,right]{No} (timeout);
+\draw[arr] (timeout)-|(next); \draw[arr] (collect)--(verdict);
+\draw[arr] (verdict)--node[lab,above]{Yes} (pass); \draw[arr] (verdict)--node[lab,below]{No} (fail);
+\draw[arr] (pass)-|(next); \draw[arr] (fail)-|(next);
+\end{tikzpicture}\end{center}\end{landscape}\clearpage
+
+% E6 repair provisional
+\startdiagram{E6 — Repair (Provisional; align with omitted E6 acceptance criteria)}
+\node[terminal] (s) at (0,0) {Verification result available};
+\node[decision] (repairneeded) at (5,0) {User requests repair and candidate has actionable failure evidence?};
+\node[terminal] (stop) at (5,-3) {No repair; inspect result or return to code stage};
+\node[smallproc] (select) at (11,0) {Select failed candidate snapshot and relevant diagnostic evidence};
+\node[decision] (prereq) at (17,0) {Provider and locked-test configuration available?};
+\node[smallproc] (config) at (17,-3) {Resolve configuration; do not alter locked tests};
+\node[proc] (build) at (23,0) {Build repair request from task, confirmed interface, candidate and permitted diagnostics};
+\node[smallproc] (invoke) at (30,0) {Request repair candidate from configured provider};
+\node[decision] (response) at (35,0) {Usable repair response?};
+\node[smallproc] (providerfail) at (35,-3) {Record failed attempt; sanitize error; retry or stop};
+\node[datastore] (snapshot) at (41,0) {Store Repair N snapshot and lineage};
+\node[smallproc] (verify) at (47,0) {Run repair against same locked test suite and applicable checks};
+\node[decision] (gate) at (53,0) {Required verification gates pass?};
+\node[terminal] (accept) at (59,2) {Mark repair verified; retain original and repair snapshots};
+\node[decision] (retry) at (59,-2) {Another repair attempt allowed/requested?};
+\node[terminal] (unresolved) at (66,-3) {Keep diagnostics; mark failed/unresolved; never claim success};
+\node[smallproc] (evidence) at (66,0) {Record verdict, failed checks and evidence against this repair snapshot};
+\draw[arr] (s)--(repairneeded);
+\draw[arr] (repairneeded)--node[lab,above]{Yes} (select);
+\draw[arr] (repairneeded)--node[lab,right]{No} (stop);
+\draw[arr] (select)--(prereq);
+\draw[arr] (prereq)--node[lab,above]{Yes} (build);
+\draw[arr] (prereq)--node[lab,right]{No} (config); \draw[arr] (config)-|(prereq);
+\draw[arr] (build)--(invoke); \draw[arr] (invoke)--(response);
+\draw[arr] (response)--node[lab,above]{Yes} (snapshot);
+\draw[arr] (response)--node[lab,right]{No} (providerfail); \draw[arr] (providerfail)-|(invoke);
+\draw[arr] (snapshot)--(verify); \draw[arr] (verify)--(gate);
+\draw[arr] (gate)--node[lab,above]{Yes} (accept);
+\draw[arr] (gate)--node[lab,below]{No} (evidence); \draw[arr] (evidence)--(retry);
+\draw[arr] (retry)--node[lab,above]{Yes} (select);
+\draw[arr] (retry)--node[lab,below]{No} (unresolved);
+\end{tikzpicture}\end{center}\end{landscape}\clearpage
+
+% E7 optimization
+\startdiagram{E7 — Optimization, Revalidation, Cancel and Revert}
+\node[terminal] (s) at (0,0) {Open optimization stage};
+\node[decision] (candidate) at (5,0) {Eligible pre-optimization candidate and locked tests available?};
+\node[smallproc] (block) at (5,-3) {Block optimization; explain missing prerequisite};
+\node[datastore] (presnapshot) at (11,0) {Capture immutable pre-optimized snapshot};
+\node[smallproc] (launch) at (17,0) {Start optimizer worker from captured snapshot};
+\node[smallproc] (progress) at (23,0) {Stream execution log, transformation evidence, graph and Big-O/growth visualization};
+\node[decision] (cancel) at (29,0) {Cancel requested while running?};
+\node[smallproc] (terminate) at (29,-3) {Terminate worker; keep optimization stage; mark cancelled, not successful};
+\node[decision] (complete) at (35,0) {Optimizer completed with candidate?};
+\node[smallproc] (workerfail) at (35,-3) {Record worker failure/incomplete outcome and diagnostics};
+\node[smallproc] (diff) at (41,0) {Run differential checks between original and transformed candidate};
+\node[decision] (diffok) at (47,0) {Differential checks pass?};
+\node[smallproc] (backend) at (53,0) {Run locked backend re-verification on transformed candidate};
+\node[decision] (lockedok) at (59,0) {Locked verification passes?};
+\node[terminal] (accepted) at (66,2) {Accept validated optimization; associate evidence and snapshot};
+\node[smallproc] (reject) at (53,-3) {Reject candidate or mark unresolved; preserve evidence};
+\node[decision] (revertq) at (60,-3) {User selects revert?};
+\node[smallproc] (restore) at (67,-3) {Restore exact pre-optimization snapshot};
+\node[terminal] (end) at (73,-3) {Continue with restored code; not optimization success};
+\draw[arr] (s)--(candidate); \draw[arr] (candidate)--node[lab,above]{Yes} (presnapshot);
+\draw[arr] (candidate)--node[lab,right]{No} (block); \draw[arr] (block)-|(s);
+\draw[arr] (presnapshot)--(launch); \draw[arr] (launch)--(progress); \draw[arr] (progress)--(cancel);
+\draw[arr] (cancel)--node[lab,above]{No} (complete); \draw[arr] (cancel)--node[lab,right]{Yes} (terminate);
+\draw[arr] (complete)--node[lab,above]{Yes} (diff); \draw[arr] (complete)--node[lab,right]{No} (workerfail);
+\draw[arr] (workerfail)-|(revertq); \draw[arr] (diff)--(diffok);
+\draw[arr] (diffok)--node[lab,above]{Yes} (backend); \draw[arr] (diffok)--node[lab,right]{No} (reject);
+\draw[arr] (backend)--(lockedok); \draw[arr] (lockedok)--node[lab,above]{Yes} (accepted);
+\draw[arr] (lockedok)--node[lab,right]{No} (reject); \draw[arr] (terminate)-|(end);
+\draw[arr] (reject)--(revertq); \draw[arr] (revertq)--node[lab,above]{Yes} (restore);
+\draw[arr] (restore)--(end); \draw[arr] (revertq) |- node[lab,pos=.25,right]{No} (end);
+\end{tikzpicture}\end{center}\end{landscape}\clearpage
+
+% E8 results/history
+\startdiagram{E8 — Compare, Export, Save, Search and Resume}
+\node[terminal] (s) at (0,0) {Reach results or leave pipeline};
+\node[decision] (reportable) at (5,0) {At least one reportable snapshot?};
+\node[smallproc] (empty) at (5,-3) {Explain no reportable result; return to pipeline or save available partial state};
+\node[decision] (action) at (11,0) {Choose action};
+\node[smallproc] (compare) at (17,2) {Select available Original, Repair 1 and Repair 2 snapshots};
+\node[smallproc] (comparison) at (23,2) {Display applicable verdict, score, pass rate, tests, metrics and source files};
+\node[smallproc] (export) at (17,-2) {Choose Markdown/PDF dossier or optimization JSON/print};
+\node[decision] (format) at (23,-2) {Requested format and data available?};
+\node[smallproc] (makefile) at (29,-2) {Generate export from available snapshots and evidence};
+\node[smallproc] (safe) at (35,-2) {Include unresolved outcomes; omit secrets; no corpus-level accuracy inferred from one task};
+\node[smallproc] (invalid) at (29,-5) {Explain unavailable format/data; let user choose another export};
+\node[smallproc] (save) at (17,-5) {Save session state: prompt, contract, test lock, code and downstream results};
+\node[smallproc] (history) at (23,-5) {Open history; search/filter sessions};
+\node[decision] (found) at (29,-5) {Matching session found?};
+\node[smallproc] (nohit) at (35,-5) {Show no match; refine query};
+\node[smallproc] (choose) at (35,0) {Select history entry and request resume};
+\node[decision] (available) at (41,0) {Saved session state readable?};
+\node[smallproc] (restore) at (47,0) {Restore available state and stage snapshots};
+\node[smallproc] (flag) at (53,0) {Identify unfinished/failed stages; do not imply they completed};
+\node[terminal] (done) at (59,0) {Resume at available pipeline stage};
+\draw[arr] (s)--(reportable);
+\draw[arr] (reportable)--node[lab,above]{Yes} (action);
+\draw[arr] (reportable)--node[lab,right]{No} (empty); \draw[arr] (empty)-|(save);
+\draw[arr] (action)--node[lab,above]{Compare} (compare); \draw[arr] (compare)--(comparison);
+\draw[arr] (action)--node[lab,below]{Export} (export); \draw[arr] (export)--(format);
+\draw[arr] (format)--node[lab,above]{Yes} (makefile); \draw[arr] (makefile)--(safe);
+\draw[arr] (format)--node[lab,right]{No} (invalid); \draw[arr] (invalid)-|(export);
+\draw[arr] (action)--node[lab,below]{History/resume} (save); \draw[arr] (save)--(history);
+\draw[arr] (history)--(found); \draw[arr] (found)--node[lab,above]{Yes} (choose);
+\draw[arr] (found)--node[lab,below]{No} (nohit); \draw[arr] (nohit)-|(history);
+\draw[arr] (choose)--(available); \draw[arr] (available)--node[lab,above]{Yes} (restore);
+\draw[arr] (restore)--(flag); \draw[arr] (flag)--(done);
+\draw[arr] (available) |- node[lab,pos=.25,right]{No: report unavailable state} (history);
+\end{tikzpicture}\end{center}\end{landscape}\clearpage
+
+\end{document}
